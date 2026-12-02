@@ -17,6 +17,7 @@ title: doubao-agent-toolkit 中文说明
 
 - [安全模型](safety-model-zh.md) —— 边界到底划在哪，以及它不是什么。
 - [判定口径](verdicts-zh.md) —— `PASS` / `REVIEW` / `BLOCK` 各代表什么，以及各自不承诺什么。
+- [VirusTotal](virustotal-zh.md) —— 可选的哈希查询：默认关、key 自备、只发哈希、永不上传。
 - [检测规则](detection-rules-zh.md) —— 23 条规则抓什么、在哪里会误报。
 - [MCP 工具](mcp-tools-zh.md) —— 15 个工具，只读或只进隔离区，附客户端配置。
 - [宿主接入](hosts-zh.md) —— 十一家，每家只用它自己的机制。
@@ -35,6 +36,7 @@ title: doubao-agent-toolkit 中文说明
 | `skills/github-safe-fetch/scripts/mcp_server.py` | stdio MCP 服务器，全部转发给 CLI |
 | `skills/github-safe-fetch/scripts/scanner.py` | 静态规则 + 卡巴斯基 / Defender 集成 |
 | `skills/github-safe-fetch/scripts/deps.py` | 从 diff 里读依赖清单变动（新增、换包、放宽版本、非官方源） |
+| `skills/github-safe-fetch/scripts/vt.py` | 可选的 VirusTotal 哈希查询；没有上传通道 |
 | `integrations/` | 各家接入件与安装器 |
 | `tests/offline.py` | 不联网的那一半冒烟；CI 跑的就是它 |
 

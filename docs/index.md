@@ -17,6 +17,7 @@ Let an AI agent use open source from GitHub **without handing your machine to wh
 
 - [Safety model](safety-model.md) — what the boundary actually is, and what it is not.
 - [Verdicts](verdicts.md) — `PASS` / `REVIEW` / `BLOCK`, and what each one does not promise.
+- [VirusTotal](virustotal.md) — the optional hash lookup: off by default, your key, hash only, never uploads.
 - [Detection rules](detection-rules.md) — all 23 rules, what they catch, where they produce false positives.
 - [MCP tools](mcp-tools.md) — 15 tools, all read-only or quarantine-only, with client setup.
 - [Hosts](hosts.md) — eleven adapters, one per host, each using that host's own mechanism.
@@ -35,6 +36,7 @@ An agent asked to "install that tool from GitHub" will happily download an unsig
 | `skills/github-safe-fetch/scripts/mcp_server.py` | stdio MCP server, forwards to the CLI |
 | `skills/github-safe-fetch/scripts/scanner.py` | static rules + Kaspersky / Defender integration |
 | `skills/github-safe-fetch/scripts/deps.py` | reads a diff for dependency-manifest changes (added, replaced, loosened, non-official source) |
+| `skills/github-safe-fetch/scripts/vt.py` | optional VirusTotal hash lookup; no upload path exists |
 | `integrations/` | per-host adapters and the installer |
 | `tests/offline.py` | the network-free half of the smoke test; what CI runs |
 

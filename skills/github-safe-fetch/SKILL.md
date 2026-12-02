@@ -56,6 +56,7 @@ python "$S" export <条目> <目录>          # 把 PASS 的惰性文件复制�
 python "$S" report <条目>                 # 一个条目整理成结论：来源、摘要、杀毒、命中、到期
 python "$S" report <条目> --out notes.md --markdown  # 直接写成可粘贴的 Markdown
 python "$S" scan <条目|任意本地路径>       # 重扫
+python "$S" scan <条目|任意本地路径> --vt  # 顺带查一次 VirusTotal（只发哈希，需要自备 key）
 python "$S" list                          # 看隔离区里有什么、占多少空间、哪些过期
 python "$S" purge --all                   # 清理（会回读验证，删不掉会如实报 failed）
 python "$S" purge --expired               # 只清过期的条目
@@ -76,6 +77,8 @@ python "$S" purge --expired               # 只清过期的条目
 `repo` 会比对「你要的名字」和「GitHub 实际返回的名字」，不一致就返回 `renamed: true` 与 `moved_to`。仓库改名或被转移时 GitHub 会静默重定向，不比对的话「你手里那个链接现在指向别人」在输出里完全看不到。
 
 不需要 `gh` 也能用：默认走标准库直连 GitHub REST（匿名 60 次/小时；设了 `GH_TOKEN` 就是 5000 次/小时），装了并登录了 `gh` 会自动复用它的令牌。`gh api` 只是网络层失败时的兜底。任何命令都可加 `--api rest` / `--api gh` 强制指定通道。
+
+**VirusTotal（可选，默认关）**：`--vt` 会拿文件的 sha256 去查一次多引擎结论，结果写进 `manifest` 与 `report`。三条硬规矩：**只发哈希，绝不上传文件**（提交等于把文件共享给社区与其合作方）；**key 必须用户自备**（`VT_API_KEY` / `VIRUSTOTAL_API_KEY`，或一次性 `--vt-key`），免费档 500 次/天、4 次/分钟且禁止商业用途，所以公共仓库不能替使用者默认开启；**它不参与判定**——第三方意见不能提档也不能降档。`found: false` 是「没人报过」，不是「干净」，回复里必须照这个说法讲。详见 `docs/virustotal.md`。
 
 ## 判定怎么读
 

@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 PROTOCOL = "2025-06-18"
 CORPUS_PROTOCOL = ("2024-11-05", "2025-03-26", "2025-06-18")
 SCRIPT = Path(__file__).resolve().parent / "gh_safe.py"
@@ -69,6 +69,8 @@ def _build_download(a):
         argv += ["--ttl", str(int(a["ttl_minutes"]))]
     if a.get("scan") is False:
         argv.append("--no-av")
+    if a.get("vt"):
+        argv.append("--vt")
     return argv
 
 
@@ -209,6 +211,8 @@ TOOLS = [
                             "description": "sandbox lifetime in minutes; 0 = never expires"},
             "scan": {"type": "boolean", "default": True,
                      "description": "false = static rules only, skip the antivirus engine"},
+            "vt": {"type": "boolean", "default": False,
+                   "description": "also query VirusTotal by SHA-256 (needs VT_API_KEY; hash only, never uploads)"},
         },
         [],
         _build_download,
@@ -250,9 +254,12 @@ TOOLS = [
             "target": {"type": "string", "description": "sandbox item id or local path"},
             "scan": {"type": "boolean", "default": True,
                      "description": "false = static rules only"},
+            "vt": {"type": "boolean", "default": False,
+                   "description": "also query VirusTotal by SHA-256 (needs VT_API_KEY)"},
         },
         ["target"],
-        lambda a: ["scan", str(a["target"])] + ([] if a.get("scan", True) else ["--no-av"]),
+        lambda a: ["scan", str(a["target"])] + ([] if a.get("scan", True) else ["--no-av"])
+                  + (["--vt"] if a.get("vt") else []),
     ),
     _tool(
         "github_report",
@@ -265,11 +272,14 @@ TOOLS = [
             "write_to": {"type": "string", "description": "optional file path to write the report to"},
             "markdown_file": {"type": "boolean", "default": False,
                               "description": "when write_to is set, write Markdown instead of JSON"},
+            "vt": {"type": "boolean", "default": False,
+                   "description": "refresh the VirusTotal lookup now (needs VT_API_KEY)"},
         },
         ["item"],
         lambda a: ["report", str(a["item"])]
                   + (["--out", str(a["write_to"])] if a.get("write_to") else [])
-                  + (["--markdown"] if a.get("markdown_file") else []),
+                  + (["--markdown"] if a.get("markdown_file") else [])
+                  + (["--vt"] if a.get("vt") else []),
     ),
     _tool(
         "github_sandbox_list",

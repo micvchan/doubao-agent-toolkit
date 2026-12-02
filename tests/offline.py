@@ -8,6 +8,8 @@ gate, and the diff line mapping — and it needs nothing but Python.
 """
 
 import importlib.util
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -106,9 +108,88 @@ def check_deps():
     print("[ok] deps · typosquat 换名 / 非官方源 / 放宽固定版本 都能抓到，源码文件不误判")
 
 
+def check_vt():
+    """VirusTotal 分支：不发请求也能验的部分，加上一次被 mock 掉的解析。"""
+    import vt
+
+    # 摘要形状必须先查出来，不该带着错哈希去发请求
+    assert not vt.lookup("nope")["ok"]
+    assert not vt.lookup("a" * 63)["ok"]
+    assert not vt.lookup("g" * 64)["ok"]
+
+    # 没 key 就是没 key：不发请求，也不假装查过
+    saved = {k: os.environ.pop(k, None) for k in vt.KEY_ENV}
+    try:
+        assert vt.api_key() == ""
+        r = vt.lookup("a" * 64)
+        assert not r["ok"] and "key" in r["error"], r
+        # 404 的正确说法是「没人报过」，不是「干净」
+        assert "不等于干净" in vt.summarize({"ok": True, "found": False})
+
+        # 只查哈希：地址里不许出现上传端点
+        assert vt.API.endswith("/files/") and "upload" not in vt.API
+
+        class _Fake:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "data": {"attributes": {
+                        "last_analysis_stats": {"malicious": 2, "suspicious": 1,
+                                                "undetected": 58, "harmless": 0, "timeout": 0},
+                        "last_analysis_results": {
+                            "EngineA": {"category": "malicious", "result": "Trojan.Generic"},
+                            "EngineB": {"category": "harmless", "result": None},
+                            "EngineC": {"category": "malicious", "result": "W32.W"},
+                        },
+                        "popular_threat_classification": {"suggested_threat_label": "trojan.generic/xyz"},
+                        "names": ["sample.exe"], "type_description": "Win32 EXE", "size": 1234,
+                    }},
+                }).encode("utf-8")
+
+        real = vt.urllib.request.urlopen
+        seen = {}
+
+        def fake(req, timeout=None):
+            seen["url"] = req.full_url
+            seen["key"] = req.headers.get("X-apikey")
+            return _Fake()
+
+        vt.urllib.request.urlopen = fake
+        try:
+            got = vt.lookup("B" * 64, key="test-key", throttle=False)
+        finally:
+            vt.urllib.request.urlopen = real
+
+        assert got["ok"] and got["found"], got
+        assert seen["url"].endswith("/" + "b" * 64), "哈希要转小写"
+        assert seen["key"] == "test-key"
+        assert got["detected"] == 2, "只数 malicious，suspicious 不算命中"
+        assert [d["engine"] for d in got["detections"]] == ["EngineA", "EngineC"]
+        assert got["stats"]["undetected"] == 58
+        assert got["label"] == "trojan.generic/xyz"
+        assert got["permalink"].endswith("b" * 64)
+        assert "2/61" in vt.summarize(got)
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+
+    # 没有上传这件事：模块里不该有向 VT 提交文件的路径
+    src = Path(vt.__file__).read_text(encoding="utf-8")
+    assert "files/upload" not in src and "/analyses" not in src
+
+    print("[ok] vt · 无 key 不发请求 / 404 不等于干净 / 只按哈希查 / 解析与计数正确")
+
+
 if __name__ == "__main__":
     smoke.check_invariants()
     smoke.check_integrations()
     check_diff_mapping()
     check_deps()
+    check_vt()
     print("offline ok")

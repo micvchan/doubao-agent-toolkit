@@ -31,12 +31,12 @@ It also returns `dependencies`: which manifests changed, which packages appeared
 
 | Tool | Arguments | Notes |
 | --- | --- | --- |
-| `github_download` | `repo`, `asset` \| `path`, `ref`, `sha256`, `ttl_minutes` | lands in the sandbox, Mark-of-the-Web set, scanned; a digest mismatch deletes the file and returns `BLOCK` |
+| `github_download` | `repo`, `asset` \| `path`, `ref`, `sha256`, `ttl_minutes`, `vt` | lands in the sandbox, Mark-of-the-Web set, scanned; a digest mismatch deletes the file and returns `BLOCK` |
 | `github_inspect_archive` | `item` | manifest listing; no extraction |
 | `github_extract_lazy` | `item` | extracts only inert files, refuses executables |
 | `github_export` | `item`, `dest` | copy out, after a verdict; expired items are refused |
-| `github_scan_path` | `path` | rescan an already-downloaded item |
-| `github_report` | `item`, `write_to`, `markdown_file` | one item as a conclusion: source, integrity, AV, findings, expiry, plus pasteable Markdown |
+| `github_scan_path` | `target`, `vt` | rescan an already-downloaded item, or any local path |
+| `github_report` | `item`, `write_to`, `markdown_file`, `vt` | one item as a conclusion: source, integrity, AV, findings, expiry, plus pasteable Markdown |
 | `github_sandbox_list` | — | what is in quarantine, how much space, which items expired |
 | `github_sandbox_purge` | `all` \| `item`, `expired` | verified removal, per file; `expired` clears only expired items |
 
@@ -59,3 +59,11 @@ Any MCP client that can spawn a stdio server:
 Paths with spaces must be written with forward slashes (or escaped) — JSON and TOML both choke on a bare Windows path. Without `GH_TOKEN` the server still works on anonymous quota: 60 requests an hour, which search-heavy sessions exhaust quickly.
 
 Per-host specifics — Claude Code, Codex, Gemini CLI, Cursor, Windsurf, Cline, Continue, VS Code/Copilot, Claude Desktop, Cherry Studio, Doubao — are in the [Hosts](hosts.md) page and in `integrations/`.
+
+## `vt` — optional third-party lookup
+
+`vt: true` on `github_download`, `github_scan_path` or `github_report` sends the file's SHA-256 to VirusTotal and attaches the multi-engine result to the manifest and the report.
+
+There is **no key parameter**, on purpose: the server reads `VT_API_KEY` (or `VIRUSTOTAL_API_KEY`) from its own environment, so a key never travels through tool arguments that a client may log. No key means no request — the tool reports that it could not look, and the verdict is untouched.
+
+Only the hash is sent. The module has no upload path: submitting a file to VirusTotal publishes it to the community and its partners. Free-tier limits and terms (500/day, 4/min, no commercial use) make this the user's decision, not a default. Details: [VirusTotal](virustotal.md).

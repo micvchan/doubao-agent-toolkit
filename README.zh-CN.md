@@ -190,7 +190,8 @@ skills/github-safe-fetch/
     ├── ghapi.py          # 传输层：REST 优先，gh 兜底，令牌解析
     ├── mcp_server.py     # stdio MCP 服务器，全部转发给 gh_safe.py
     ├── scanner.py        # 静态引擎 + 卡巴斯基/Defender 集成
-    └── deps.py           # diff 里的依赖清单变动
+    ├── deps.py           # diff 里的依赖清单变动
+    └── vt.py             # 可选的 VirusTotal 哈希查询（没有上传通道）
 scripts/                  # 往豆包技能目录安装的脚本
 integrations/             # 十一个宿主的接入件，一个宿主一个目录
 ├── install.py            # 替换占位符、写入、语法校验

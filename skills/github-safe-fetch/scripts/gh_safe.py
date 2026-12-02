@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deps  # noqa: E402
 import ghapi  # noqa: E402
 import scanner  # noqa: E402
+import vt  # noqa: E402
 
 MAX_BYTES = 200 * 1024 * 1024
 ALLOWED_HOST_SUFFIX = (".github.com", ".githubusercontent.com")
@@ -750,6 +751,11 @@ def cmd_fetch(args):
         **expiry,
         "notes": scan["notes"],
     }
+    vt_res = _vt_block(args, dl["sha256"])
+    if vt_res:
+        manifest["vt"] = vt_res
+        if vt_res.get("summary"):
+            manifest["notes"] = list(manifest.get("notes") or []) + [vt_res["summary"]]
     put_manifest(item, manifest)
 
     out({"ok": True, "item_id": item_id, "dir": str(item), "file": str(target),
@@ -757,12 +763,22 @@ def cmd_fetch(args):
          "sha256": dl["sha256"], "size": dl["size"],
          "integrity": integrity,
          "av": scan["av"],
+         **({"vt": vt_res} if vt_res else {}),
          "expires_at": expiry["expires_at"], "expires_in_min": ttl_min or None,
          "findings": [{"rule": f["rule"], "severity": f["severity"], "note": f["note"], "sample": f["sample"]}
                       for r in scan["files"] for f in r["findings"]][:15],
          "archive_flags": [{"file": os.path.basename(r["path"]), "flags": r["archive"].get("flags")}
                            for r in scan["files"] if r.get("archive")],
          "notes": scan["notes"]})
+
+
+def _vt_block(args, sha256: str):
+    """--vt 时才发请求；只发哈希，不发文件。没 key 就如实说没 key。"""
+    if not getattr(args, "vt", False):
+        return None
+    res = vt.lookup(sha256, getattr(args, "vt_key", None) or "")
+    res["summary"] = vt.summarize(res)
+    return res
 
 
 def cmd_scan(args):
@@ -775,14 +791,23 @@ def cmd_scan(args):
         if not target.exists():
             out({"ok": False, "error": f"路径不存在: {target}"}, 2)
         res = scanner.scan_path(target, use_av=not args.no_av)
+        if target.is_file():
+            local_vt = _vt_block(args, hashlib.sha256(target.read_bytes()).hexdigest())
+            if local_vt:
+                res["vt"] = local_vt
         out({"ok": True, **res})
-    res = scanner.scan_path(item / "files", use_av=not args.no_av)
-    (item / "scan.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
     man = get_manifest(item)
+    res = scanner.scan_path(item / "files", use_av=not args.no_av)
+    vt_res = _vt_block(args, (man.get("sha256") or "")) if man.get("sha256") else None
+    if vt_res:
+        res["vt"] = vt_res
+        man["vt"] = vt_res
+    (item / "scan.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
     man["verdict"] = res["verdict"]
     man["av"] = res["av"]
     put_manifest(item, man)
-    out({"ok": True, "item_id": item.name, "verdict": res["verdict"], **{k: res[k] for k in ("risk_kinds", "av", "notes", "top_severity")},
+    extra = {"vt": res["vt"]} if res.get("vt") else {}
+    out({"ok": True, "item_id": item.name, "verdict": res["verdict"], **{k: res[k] for k in ("risk_kinds", "av", "notes", "top_severity")}, **extra,
          "findings": [{"rule": f["rule"], "severity": f["severity"], "note": f["note"], "sample": f["sample"]}
                       for r in res["files"] for f in r["findings"]][:20]})
 
@@ -1006,6 +1031,7 @@ def cmd_report(args):
         "sha256": man.get("sha256"),
         "integrity": integrity,
         "av": av_meta,
+        "vt": man.get("vt") or None,
         "expiry": {"expires_at": exp["expires_at"], "expires_in_min": exp["expires_in_min"],
                    "expired": exp["expired"], "ttl_min": man.get("ttl_min")},
         "findings": findings[:20],
@@ -1016,6 +1042,13 @@ def cmd_report(args):
         "advice": _ADVICE.get(verdict, "没有可用的判定"),
         "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
+
+    if getattr(args, "vt", False) and report.get("sha256"):
+        fresh = _vt_block(args, report["sha256"])
+        if fresh:
+            man["vt"] = fresh
+            put_manifest(item, man)
+            report["vt"] = fresh
 
     if integrity.get("match") is False:
         report["advice"] = "内容与声明的摘要不符：拿到的不是声明的那份东西，文件已按 BLOCK 处理。"
@@ -1041,6 +1074,17 @@ def cmd_report(args):
         md.append("- 完整性：没有可对照的声明摘要，只有下载时自己算的值")
     av = report.get("av") or {}
     md.append(f"- 杀毒：{av.get('engine')} / {av.get('status')}" + (f"（{av.get('detail')}）" if av.get("detail") else ""))
+    vt_rep = report.get("vt") or {}
+    if vt_rep:
+        if vt_rep.get("ok") and vt_rep.get("found"):
+            st = vt_rep.get("stats") or {}
+            md.append(f"- VirusTotal：{vt_rep.get('detected', 0)} 报 / {sum(st.values())} 引擎"
+                      + (f"（{vt_rep['label']}）" if vt_rep.get("label") else "")
+                      + f" · [报告]({vt_rep.get('permalink')})")
+        elif vt_rep.get("ok"):
+            md.append("- VirusTotal：没见过这个哈希（不等于干净）")
+        else:
+            md.append(f"- VirusTotal：没查成（{vt_rep.get('error')}）")
     if exp["expires_at"]:
         md.append(f"- 隔离区到期：{exp['expires_at']}" + ("（已过期）" if exp["expired"] else ""))
     else:
@@ -1068,6 +1112,12 @@ def cmd_report(args):
 
 
 # ---------------------------------------------------------------- 入口
+
+def _add_vt_flags(p):
+    p.add_argument("--vt", action="store_true",
+                   help="额外查一次 VirusTotal（只发哈希，绝不上传文件；需要 VT_API_KEY）")
+    p.add_argument("--vt-key", default=None, help="显式传 VirusTotal key，优先于环境变量")
+
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="gh_safe", description="GitHub 安全取用（只读 + 沙箱 + 体检）")
@@ -1140,11 +1190,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sha256", default=None,
                    help="钉死内容摘要（64 位 hex，可带 sha256:）；不符直接 BLOCK")
     s.add_argument("--no-av", "--no-defender", dest="no_av", action="store_true", help="跳过杀毒引擎，只做静态体检")
+    _add_vt_flags(s)
     s.set_defaults(func=cmd_fetch)
 
     s = sub.add_parser("scan", parents=[common], help="重扫条目或任意本地路径")
     s.add_argument("target")
     s.add_argument("--no-av", "--no-defender", dest="no_av", action="store_true", help="跳过杀毒引擎，只做静态体检")
+    _add_vt_flags(s)
     s.set_defaults(func=cmd_scan)
 
     s = sub.add_parser("inspect", parents=[common], help="压缩包清单体检（不解包）")
@@ -1172,6 +1224,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("item")
     s.add_argument("--out", default=None, help="写到文件；不给就只返回文本")
     s.add_argument("--markdown", action="store_true", help="--out 时写 Markdown 而不是 JSON")
+    _add_vt_flags(s)
     s.set_defaults(func=cmd_report)
     return p
 

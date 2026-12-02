@@ -4,6 +4,32 @@ Newest first. Format follows Keep a Changelog; versions follow SemVer.
 
 [中文](CHANGELOG.zh-CN.md)
 
+## [0.7.0] - 2026-12-02 (not tagged yet)
+
+A second opinion from fifty-odd engines, obtained without handing them the file.
+
+### Added
+
+- `--vt` on `fetch`, `scan` and `report` (`vt: true` on `github_download`, `github_scan_path`, `github_report`): looks the file's SHA-256 up on VirusTotal and attaches the multi-engine result to the manifest and the report. Off by default.
+- `scripts/vt.py` — the lookup. One endpoint, one header, no upload path: the module cannot submit a sample even if a caller asks, because the code to do it does not exist.
+
+### Design
+
+- **The key is the user's.** Read from `VT_API_KEY` / `VIRUSTOTAL_API_KEY`, or `--vt-key` for one-off use. No key means no request and an honest "could not look". The MCP server deliberately has no key parameter: a secret does not belong in tool arguments a client may log.
+- **Hash only.** Submitting a file to VirusTotal publishes it to the community and its partners. Many files an agent touches are private or unreleased builds, so uploading would be disclosure, not scanning.
+- **Free-tier terms respected.** 500 requests/day, 4/minute, no commercial use, no "workflows that do not contribute new files". This is a personal-judgement aid, not a product feature, which is why it ships off.
+
+### Changed
+
+- `report` renders the lookup as one line (`n 报 / m 引擎`, the permalink, or "没见过这个哈希（不等于干净）"), and `report --vt` refreshes it.
+- A `429` returns `retry_after_s` instead of blocking; `401` / `403` are reported as key problems rather than as scan failures.
+
+### Notes
+
+- `found: false` means nobody ever reported this hash. That is the absence of evidence; new, private and large files are missing by default. `detected: 0` is likewise "no known problem", not "safe".
+- The verdict never moves. A networked third party that could raise or lower the local verdict would, by definition, control it.
+- `suspicious` engines are counted in `stats` but not in `detected`: "might be packed" is not a detection.
+
 ## [0.6.0] - 2026-12-02 (not tagged yet)
 
 Two things the static rules cannot see by construction: a dependency swapped for a look-alike, and a repository that quietly changed hands.

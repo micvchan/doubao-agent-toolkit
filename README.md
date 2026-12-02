@@ -190,7 +190,8 @@ skills/github-safe-fetch/
     ├── ghapi.py          # transport: REST first, gh CLI fallback, token resolution
     ├── mcp_server.py     # stdio MCP server, forwards everything to gh_safe.py
     ├── scanner.py        # static engine + Kaspersky/Defender integration
-    └── deps.py           # dependency-manifest changes inside a diff
+    ├── deps.py           # dependency-manifest changes inside a diff
+    └── vt.py             # optional VirusTotal hash lookup (no upload path)
 scripts/                  # installers for Doubao skill directories
 integrations/             # per-host adapters, one directory per host
 ├── install.py            # fills placeholders, writes files, validates syntax

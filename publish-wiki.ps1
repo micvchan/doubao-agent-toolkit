@@ -31,6 +31,8 @@ $map = [ordered]@{
     'safety-model-zh.md'    = 'Safety-Model-zh.md'
     'verdicts.md'           = 'Verdicts.md'
     'verdicts-zh.md'        = 'Verdicts-zh.md'
+    'virustotal.md'         = 'VirusTotal.md'
+    'virustotal-zh.md'      = 'VirusTotal-zh.md'
     'detection-rules.md'    = 'Detection-Rules.md'
     'detection-rules-zh.md' = 'Detection-Rules-zh.md'
     'mcp-tools.md'          = 'MCP-Tools.md'
@@ -82,6 +84,7 @@ function New-Sidebar {
         @('index.md',           'Overview'),
         @('safety-model.md',    'Safety model'),
         @('verdicts.md',        'Verdicts'),
+        @('virustotal.md',      'VirusTotal (optional)'),
         @('detection-rules.md', 'Detection rules'),
         @('mcp-tools.md',       'MCP tools'),
         @('hosts.md',           'Hosts'),
@@ -91,6 +94,7 @@ function New-Sidebar {
         @('index-zh.md',           '总览'),
         @('safety-model-zh.md',    '安全模型'),
         @('verdicts-zh.md',        '判定口径'),
+        @('virustotal-zh.md',      'VirusTotal（可选）'),
         @('detection-rules-zh.md', '检测规则'),
         @('mcp-tools-zh.md',       'MCP 工具'),
         @('hosts-zh.md',           '宿主接入'),

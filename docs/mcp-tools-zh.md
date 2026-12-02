@@ -31,12 +31,12 @@ title: MCP 工具
 
 | 工具 | 参数 | 说明 |
 | --- | --- | --- |
-| `github_download` | `repo`、`asset` \| `path`、`ref`、`sha256`、`ttl_minutes` | 落到沙箱、打 Mark-of-the-Web、体检；摘要不符则删文件并返回 `BLOCK` |
+| `github_download` | `repo`、`asset` \| `path`、`ref`、`sha256`、`ttl_minutes`、`vt` | 落到沙箱、打 Mark-of-the-Web、体检；摘要不符则删文件并返回 `BLOCK` |
 | `github_inspect_archive` | `item` | 出清单，不解包 |
 | `github_extract_lazy` | `item` | 只解惰性文件，拒绝可执行文件 |
 | `github_export` | `item`、`dest` | 判定后拷出；过期条目不导出 |
-| `github_scan_path` | `path` | 重扫已下载的东西 |
-| `github_report` | `item`、`write_to`、`markdown_file` | 把一个条目整理成结论：来源、完整性、杀毒、命中、到期，附可粘贴的 Markdown |
+| `github_scan_path` | `target`、`vt` | 重扫已下载的东西，或任意本地路径 |
+| `github_report` | `item`、`write_to`、`markdown_file`、`vt` | 把一个条目整理成结论：来源、完整性、杀毒、命中、到期，附可粘贴的 Markdown |
 | `github_sandbox_list` | — | 隔离区里有什么、占多少空间、哪些已过期 |
 | `github_sandbox_purge` | `all` \| `item`、`expired` | 逐文件核对后删除；`expired` 只清过期条目 |
 
@@ -59,3 +59,11 @@ title: MCP 工具
 带空格的路径要写成正斜杠（或转义）——JSON 和 TOML 都吃不下裸的 Windows 路径。不给 `GH_TOKEN` 也能跑，只是走匿名配额：每小时 60 次，搜索多的会话很快就用完。
 
 各家宿主的具体写法——Claude Code、Codex、Gemini CLI、Cursor、Windsurf、Cline、Continue、VS Code/Copilot、Claude Desktop、Cherry Studio、豆包——见 [宿主接入](hosts-zh.md) 与仓库里的 `integrations/`。
+
+## `vt`：可选的第三方查询
+
+`github_download`、`github_scan_path`、`github_report` 传 `vt: true`，会把文件的 SHA-256 发给 VirusTotal，把多引擎结论附进 manifest 和报告。
+
+**故意没有 key 参数**：服务端从自己的环境变量读 `VT_API_KEY`（或 `VIRUSTOTAL_API_KEY`），密钥不经过可能被客户端记录的调用参数。没 key 就不发请求，工具如实报「没查成」，判定一个字都不动。
+
+发出去的只有哈希。模块里没有上传通道——把文件提交给 VirusTotal，等于把它公开给社区与其合作方。免费档的额度与条款（500 次/天、4 次/分钟、禁止商业用途）决定了这必须是使用者的选择，而不是默认行为。详见 [VirusTotal](virustotal-zh.md)。

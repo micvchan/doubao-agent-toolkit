@@ -40,3 +40,9 @@ An **expired quarantine item** is refused at `export` with an error code, not a 
 `diff` reports manifest changes as data rather than as a rule hit: a package that appeared, a pinned version that was loosened into a range, a name that sits one edit away from the name it replaced. None of it moves the verdict unless `--strict-deps` is passed — a genuine refactor and a typosquat are the same two lines of text to a parser.
 
 What the list buys you is the sentence that would otherwise never be written: *this update also adds two packages nobody has heard of.* A `PASS` produced without reading `dependencies` is a verdict about code that runs, not about code that gets pulled in.
+
+## A third-party opinion is not a verdict
+
+A VirusTotal lookup (`--vt`) is attached to the report and never folded into the verdict. If a networked third party could move the verdict up or down, then whoever controls that third party controls the verdict.
+
+Two failure modes matter more than the hits. `found: false` means VirusTotal has never seen the hash — nobody reported it, which is not the same as clean, and new or private builds are missing by default. `detected: 0` means the engines holding the file had nothing to say, which is also not "safe". Neither sentence may be shortened into "it's clean". See [VirusTotal](virustotal.md).
