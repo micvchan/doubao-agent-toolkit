@@ -2,6 +2,8 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
+Docs (rendered): **https://micvchan.github.io/doubao-agent-toolkit/** — source lives in [`docs/`](docs/index.md), the wiki is generated from it.
+
 Helpers that let an AI agent work with the open-source world **without handing your machine to whoever wrote the latest one-line installer**.
 
 > Status: Doubao is the only tested path (install / scan / MCP / smoke all green). The other ten hosts in `integrations/` are written against their official docs but **were not exercised here** — check the fields against the version you run.

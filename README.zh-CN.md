@@ -2,6 +2,8 @@
 
 [English](README.md) · **简体中文**
 
+文档（已渲染）：**https://micvchan.github.io/doubao-agent-toolkit/** —— 源在 [`docs/`](docs/index-zh.md)，wiki 由它生成。
+
 让 AI Agent 能用 GitHub 上的开源东西，同时**不把本机交给「一行安装脚本」的作者**。
 
 > 状态：豆包是唯一实测路径（安装 / 体检 / MCP / 冒烟全过）。其余十家的接入件在 `integrations/`，按官方文档编写、**本机未实测**，用前请自行核对你装的版本。
