@@ -36,3 +36,13 @@ jobs:
       # 纯标准库：没有 pip install，没有第三方依赖，装不上就说明仓库本身有问题。
       - name: 不变量 / 接入件 / 钩子闸门 / diff 行号
         run: python tests/offline.py
+
+      # the two scripts that build the wiki and the triage ledger are PowerShell,
+      # so they only get exercised where pwsh exists. The triage self-test is the
+      # one that matters: it writes hand-filled rows and checks they survive.
+      - name: 工程流程脚本（仅 Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./sync-issues.ps1 -SelfTest
+          ./publish-wiki.ps1 -DryRun

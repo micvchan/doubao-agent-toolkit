@@ -1,0 +1,16 @@
+title: doubao-agent-toolkit
+description: Safe GitHub access for AI agents — quarantined downloads, static rules plus a real antivirus scan, and no way to execute what it downloads.
+theme: jekyll-theme-cayman
+show_downloads: true
+lang: en
+
+# Keep the site small and honest: no analytics, no tracking, no external widgets.
+#
+# jekyll-relative-links rewrites relative `[x](faq.md)` into `faq.html` in the
+# generated site. Without it every in-site link points at a .md file Jekyll never
+# publishes, so navigation 404s while the same links keep working on github.com.
+plugins:
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: false

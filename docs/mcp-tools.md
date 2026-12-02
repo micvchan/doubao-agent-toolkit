@@ -1,6 +1,11 @@
+---
+layout: default
+title: MCP tools
+---
+
 # MCP tools
 
-[简体中文](MCP-tools.zh-CN)
+[中文](mcp-tools-zh.md)
 
 14 tools, stdio JSON-RPC, standard library only — no `pip install mcp`. Every tool forwards to `gh_safe.py` as a subprocess, so the safety boundary stays in one file and a second entry point cannot drift.
 
@@ -50,4 +55,4 @@ Any MCP client that can spawn a stdio server:
 
 Paths with spaces must be written with forward slashes (or escaped) — JSON and TOML both choke on a bare Windows path. Without `GH_TOKEN` the server still works on anonymous quota: 60 requests an hour, which search-heavy sessions exhaust quickly.
 
-Per-host specifics — Claude Code, Codex, Gemini CLI, Cursor, Windsurf, Cline, Continue, VS Code/Copilot, Claude Desktop, Cherry Studio, Doubao — are in the [Hosts](Hosts) page and in `integrations/`.
+Per-host specifics — Claude Code, Codex, Gemini CLI, Cursor, Windsurf, Cline, Continue, VS Code/Copilot, Claude Desktop, Cherry Studio, Doubao — are in the [Hosts](hosts.md) page and in `integrations/`.

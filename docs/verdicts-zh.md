@@ -1,6 +1,11 @@
+---
+layout: default
+title: 判定口径
+---
+
 # 判定口径
 
-[English](Verdicts)
+[English](verdicts.md)
 
 每次下载、每次 `inspect`、每次 `diff`，最后都落在这三个词之一。它们回答的是「我看到了什么」，不是「这东西安不安全」。
 

@@ -1,6 +1,11 @@
+---
+layout: default
+title: 检测规则
+---
+
 # 检测规则
 
-[English](Detection-rules)
+[English](detection-rules.md)
 
 23 条规则，全在 `scanner.py` 的 `RULES` 里。两个入口共用它们：`text_findings()` 扫整段文本，`scan_added_lines()` 只扫 `+` 行并保留行号。加一条规则两边同时生效，没有第二份副本会漏。
 

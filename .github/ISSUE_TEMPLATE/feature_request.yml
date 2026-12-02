@@ -1,45 +1,45 @@
-name: Feature request / 功能建议
-description: A GitHub thing the toolkit cannot do yet. / 工具套还做不了的一件 GitHub 上的事。
+name: Feature request
+description: A GitHub thing the toolkit cannot do yet.
 title: "[feat] "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: The question you were trying to answer / 你想回答的问题
-      description: Not the API you want me to call — the question. / 不是「帮我调这个接口」，是「我想知道什么」。
-      placeholder: 这个仓库的依赖里有没有被投过毒的版本？
+      label: The question you were trying to answer
+      description: Not the API you want us to call — the question. "Is there a backdoored version among this repo's dependencies?" beats "add this endpoint".
+      placeholder: Is there a backdoored version among this repo's dependencies?
     validations:
       required: true
 
   - type: textarea
     id: today
     attributes:
-      label: What you do today / 现在怎么做
-      description: The manual workaround, so the value is measurable. / 现在的手工办法，这样能看出值不值得做。
+      label: What you do today
+      description: The manual workaround, so the value is measurable.
     validations:
       required: true
 
   - type: dropdown
     id: area
     attributes:
-      label: Area / 范畴
+      label: Area
       options:
         - Reading (search / repo / file / tree)
         - Reviewing (diff / PR / commit)
-        - Downloading & quarantine / 下载与隔离区
-        - Scanning rules / 体检规则
-        - Host integration / 宿主接入
-        - Docs & wiki
+        - Downloading and quarantine
+        - Scanning rules
+        - Host integration
+        - Docs and wiki
     validations:
       required: true
 
   - type: checkboxes
     id: constraints
     attributes:
-      label: Constraints this must respect / 必须遵守的边界
+      label: Constraints this must respect
       options:
-        - label: 不会引入「执行下载内容」的路径 / must not introduce a code path that runs downloaded content
+        - label: Must not introduce a code path that runs downloaded content
           required: true
-        - label: 只写隔离区 / writes only inside the quarantine
+        - label: Must write only inside the quarantine
           required: true

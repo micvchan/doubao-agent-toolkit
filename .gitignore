@@ -6,3 +6,5 @@ venv/
 Thumbs.db
 github-sandbox/
 *.log
+
+_wiki_out/

@@ -1,6 +1,11 @@
+---
+layout: default
+title: Hosts
+---
+
 # Hosts
 
-[简体中文](Hosts.zh-CN)
+[中文](hosts-zh.md)
 
 Eleven adapters, one directory each, and each written against that host's **own** extension mechanism. Copying one `mcpServers` block into all eleven would look tidier and would silently fail on half of them.
 

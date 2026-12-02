@@ -1,6 +1,11 @@
+---
+layout: default
+title: 宿主接入
+---
+
 # 宿主接入
 
-[English](Hosts)
+[English](hosts.md)
 
 十一家，一家一个目录，每家都用它**自己**的扩展机制。把同一段 `mcpServers` 抄进十一家看起来整齐，实际会有一半静默不生效。
 

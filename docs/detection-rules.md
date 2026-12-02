@@ -1,6 +1,11 @@
+---
+layout: default
+title: Detection rules
+---
+
 # Detection rules
 
-[简体中文](Detection-rules.zh-CN)
+[中文](detection-rules-zh.md)
 
 23 rules, all in `scanner.py`'s `RULES`. Two entry points share them: `text_findings()` scans a whole text blob, `scan_added_lines()` scans only `+` lines and keeps the line numbers. Adding a rule covers both — there is no second copy to forget.
 

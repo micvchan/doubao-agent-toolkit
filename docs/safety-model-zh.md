@@ -1,6 +1,11 @@
+---
+layout: default
+title: 安全模型
+---
+
 # 安全模型
 
-[English](Safety-model)
+[English](safety-model.md)
 
 ## 主张的准确版本
 

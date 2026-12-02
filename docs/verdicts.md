@@ -1,6 +1,11 @@
+---
+layout: default
+title: Verdicts
+---
+
 # Verdicts
 
-[简体中文](Verdicts.zh-CN)
+[中文](verdicts-zh.md)
 
 Every download, every `inspect`, and every `diff` ends in one of three words. They answer "what did I see", not "is this safe".
 

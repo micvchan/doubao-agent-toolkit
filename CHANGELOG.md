@@ -11,13 +11,29 @@
 - `tests/offline.py` —— 不联网的那一半冒烟（不变量、接入模板、钩子闸门、diff 行号对位），CI 每次推送跑它。之所以拆出来：`smoke.py` 要真下 PR patch，CI 里匿名跑会撞限流。
 - `.github/workflows/ci.yml` —— ubuntu + windows × Python 3.10 / 3.13，纯标准库，不跑 `pip install`。
 - 双语文档：`SECURITY.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`，README 两份顶部加了语言互链与「参与」段。
-- `.github/` 模板：issue 表单（bug / feature，中英同页）、PR 模板（含安全影响勾选项，不可留空）、`CODEOWNERS`、`dependabot.yml`（只跟 Actions）。
+- `.github/` 模板：PR 模板（含安全影响勾选项，不可留空）、`CODEOWNERS`、`dependabot.yml`（只跟 Actions）。
 - 仓库设置：wiki 与 Discussions 打开，私密漏洞报告入口写进 `SECURITY.md` 与 issue 模板的入口卡。
+- `docs/` 成为正文的唯一源：`x.md` 与 `x-zh.md` 成对，带 Jekyll front matter，`docs/_config.yml` 配 cayman 主题与 `jekyll-relative-links`。原 `wiki/` 目录已删除（页面已迁入，未丢内容）。
+- `publish-wiki.ps1` —— 把 `docs/` 同步成 wiki 页：剥 front matter、把相对 `.md` 链接改写成 wiki 页名、**自动生成** `_Sidebar.md`（英文组 + 中文组）与 `_Footer.md`。映射表里没有的页面直接 throw，避免留下死链。
+- `sync-issues.ps1` —— 拉 issue 与全部评论到仓库外的 `%LOCALAPPDATA%\doubao-agent-toolkit\_State\issues\`（`INDEX.md` + 每条 `issue-N.md`），并维护 `TRIAGE.md` 台账；另有 `-Reply N -Body|-BodyFile` 与 `-Close N` 两个回复模式，`-AiDrafted` 会加一行「AI 助手起草」。
+- `docs/issue-triage.md` / `docs/issue-triage-zh.md` —— Issue 处理规范：三种合法结局、三段式回复、「他的阻塞变成我们的工作项」、六条「绝不做」。
+- `make-release-notes.ps1` —— 从 CHANGELOG 抽一节生成 release notes 文本；只产出文本，不发布。
+- issue 模板按 RimWorld 形态拆成英文与中文**两份文件**：`bug_report.yml` + `bug_report.zh-CN.yml`、`feature_request.yml` + `feature_request.zh-CN.yml`（原先中英同页）。
+
+### 变更
+
+- README 两份的 Layout 段：`wiki/` 换成 `docs/` 与三个脚本，并写明「`docs/` 是源，wiki 是产物，别在网页上改 wiki 页」。
+
+### 尚未完成
+
+- wiki 的 git 仓库还没创建。GitHub 只在网页上建出第一页之后才生成 `*.wiki.git`，REST 与 `gh` 都没有对应能力，所以 `publish-wiki.ps1` 目前只能 `-DryRun`。
+- CHANGELOG 仍是中文单份，与 RimWorld 的双份（`.md` + `.zh-CN.md`）还没对齐。
 
 ### 说明
 
 - PR 模板里「新增了能执行下载内容的代码路径」这一项，勾上即拒，不留讨论空间。
 - 规则文件的定位没变：`.clinerules`、`.mdc`、`GEMINI.md` 是提示词，真正的闸门仍在 `gh_safe.py` 和隔离区。
+- `docs/` 与 wiki 不能各写各的：要改正文就改 `docs/x.md`，再跑 `publish-wiki.ps1`。
 
 ## [0.4.0] - 2026-12-02
 

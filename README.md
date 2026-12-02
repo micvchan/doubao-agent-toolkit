@@ -196,8 +196,13 @@ integrations/             # per-host adapters, one directory per host
 ├── copilot-vscode/  claude-desktop/  cherry-studio/  doubao/
 tests/smoke.py            # invariants + CLI + MCP round trip + integrations
 tests/offline.py          # network-free half; this is what CI runs
-wiki/                     # bilingual wiki sources, published to the repo wiki
+docs/                     # the only source of prose; x.md + x-zh.md pairs
+publish-wiki.ps1          # docs/ -> wiki pages, _Sidebar.md, _Footer.md
+sync-issues.ps1           # issues -> %LOCALAPPDATA%\doubao-agent-toolkit\_State, TRIAGE.md
+make-release-notes.ps1    # one CHANGELOG section -> release notes text
 ```
+
+`docs/` is the source, the wiki is a build artifact. Don't edit wiki pages in the browser — the next `publish-wiki.ps1` overwrites them.
 
 ## Porting to another agent
 

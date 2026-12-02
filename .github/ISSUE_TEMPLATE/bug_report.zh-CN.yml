@@ -1,0 +1,66 @@
+name: 问题反馈
+description: 行为和文档写的不一样。
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **安全类问题不要开 issue。** 如果问题涉及「下载的文件被执行了」「跑出隔离区」「把杀软关掉了」，按 [SECURITY.md](https://github.com/micvchan/doubao-agent-toolkit/blob/main/SECURITY.md) 私下报。
+
+        English: use [bug_report.yml](bug_report.yml).
+
+  - type: input
+    id: command
+    attributes:
+      label: 命令
+      description: 完整命令，含参数。
+      placeholder: python skills/github-safe-fetch/scripts/gh_safe.py diff cli/cli --pr 1
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期
+      placeholder: verdict=PASS，files_total=1
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际
+      description: 贴 JSON，把 token 去掉。
+      render: json
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: 出问题的入口
+      options:
+        - CLI（gh_safe.py）
+        - MCP server（mcp_server.py）
+        - 安装脚本
+        - 宿主接入件（在补充里写是哪一家）
+        - 检测规则
+        - 文档
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: 环境
+      description: 系统、Python 版本，有的话贴 doctor 输出。
+      placeholder: Windows 11 · Python 3.13.18 · av=kaspersky
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充
+      description: 如果涉及宿主接入件，注意它是 docs-only、在这台机器上从没跑过——这本身不算 bug。

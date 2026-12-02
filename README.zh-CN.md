@@ -196,8 +196,13 @@ integrations/             # 十一个宿主的接入件，一个宿主一个目�
 ├── copilot-vscode/  claude-desktop/  cherry-studio/  doubao/
 tests/smoke.py            # 不变量 + CLI + MCP 往返 + 接入件
 tests/offline.py          # 不联网的那一半；CI 跑的就是它
-wiki/                     # 双语 wiki 源文件，发布到仓库 wiki
+docs/                     # 正文的唯一源；x.md 与 x-zh.md 成对
+publish-wiki.ps1          # docs/ → wiki 页、_Sidebar.md、_Footer.md
+sync-issues.ps1           # issue → %LOCALAPPDATA%\doubao-agent-toolkit\_State，维护 TRIAGE.md
+make-release-notes.ps1    # 从 CHANGELOG 抽一节，生成 release notes 文本
 ```
+
+`docs/` 是源，wiki 是产物。别在网页上直接改 wiki 页——下一次 `publish-wiki.ps1` 会把它覆盖掉。
 
 ## 移植到其他 Agent
 

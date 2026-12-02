@@ -1,6 +1,11 @@
+---
+layout: default
+title: MCP 工具
+---
+
 # MCP 工具
 
-[English](MCP-tools)
+[English](mcp-tools.md)
 
 14 个工具，stdio JSON-RPC，只用标准库——不需要 `pip install mcp`。每个工具都以子进程方式转发给 `gh_safe.py`，所以安全边界仍只在一个文件里，第二个入口没法漂移。
 
@@ -50,4 +55,4 @@
 
 带空格的路径要写成正斜杠（或转义）——JSON 和 TOML 都吃不下裸的 Windows 路径。不给 `GH_TOKEN` 也能跑，只是走匿名配额：每小时 60 次，搜索多的会话很快就用完。
 
-各家宿主的具体写法——Claude Code、Codex、Gemini CLI、Cursor、Windsurf、Cline、Continue、VS Code/Copilot、Claude Desktop、Cherry Studio、豆包——见 [宿主接入](Hosts.zh-CN) 与仓库里的 `integrations/`。
+各家宿主的具体写法——Claude Code、Codex、Gemini CLI、Cursor、Windsurf、Cline、Continue、VS Code/Copilot、Claude Desktop、Cherry Studio、豆包——见 [宿主接入](hosts-zh.md) 与仓库里的 `integrations/`。

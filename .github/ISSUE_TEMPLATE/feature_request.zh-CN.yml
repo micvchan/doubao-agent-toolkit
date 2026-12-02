@@ -1,0 +1,45 @@
+name: 功能建议
+description: 工具套还做不了的一件 GitHub 上的事。
+title: "[feat] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想回答的问题
+      description: 不是「帮我调这个接口」，是「我想知道什么」。「这个仓库的依赖里有没有被投过毒的版本？」比「加这个接口」有用。
+      placeholder: 这个仓库的依赖里有没有被投过毒的版本？
+    validations:
+      required: true
+
+  - type: textarea
+    id: today
+    attributes:
+      label: 现在怎么做
+      description: 现在的手工办法，这样能看出值不值得做。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 范畴
+      options:
+        - 只读浏览（搜索 / 仓库 / 文件 / 目录）
+        - 代码审查（diff / PR / 提交）
+        - 下载与隔离区
+        - 体检规则
+        - 宿主接入
+        - 文档与 wiki
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: 必须遵守的边界
+      options:
+        - label: 不会引入「执行下载内容」的路径
+          required: true
+        - label: 只写隔离区
+          required: true

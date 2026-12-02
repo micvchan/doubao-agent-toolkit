@@ -1,6 +1,11 @@
+---
+layout: default
+title: Safety model
+---
+
 # Safety model
 
-[简体中文](Safety-model.zh-CN)
+[中文](safety-model-zh.md)
 
 ## The claim, precisely
 
