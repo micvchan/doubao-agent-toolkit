@@ -167,7 +167,7 @@ This is a bilingual repo: every user-facing doc exists in English and Chinese, a
 - [SECURITY.md](SECURITY.md) — how to report a vulnerability privately, and what this project treats as in scope.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — Contributor Covenant 2.1.
 - [Wiki](https://github.com/micvchan/doubao-agent-toolkit/wiki) — the long form: threat model, rule catalogue, MCP tool notes, per-host setup.
-- [CHANGELOG.md](CHANGELOG.md) — what changed and why, version by version.
+- [CHANGELOG.md](CHANGELOG.md) — what changed and why, version by version ([中文](CHANGELOG.zh-CN.md)).
 
 ## Known limitations
 

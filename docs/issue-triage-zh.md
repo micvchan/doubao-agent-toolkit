@@ -44,6 +44,24 @@ title: Issue 处理规范
 - 不好：多给点日志
 - 不好：检查你的环境
 
+## 证据块
+
+凡是回复里要谈某个具体下载，就带且只带一块证据，而且它是**生成出来的，不是手写的**：
+
+```powershell
+python skills\github-safe-fetch\scripts\gh_safe.py report <条目> --out report.md --markdown
+```
+
+`report` 会填好来源、大小、SHA-256、完整性结论（`source: pinned` / `api-digest` / `none`）、杀毒状态与 `detail`、到期时间，以及命中列表（样本截断到 120 字）。原样贴。
+
+手写摘要一定会漏掉提问者最需要的那两行——`source: none` 和杀毒的 `detail`——而恰恰是这两行决定我们的话有没有分量。
+
+三条规矩：
+
+- **`source: none` 必须留着。** 它的意思是没人声明过摘要，那个哈希是我们对刚下下来的字节自己算的，不是对任何人声明的核对。
+- **`expired: true` 不算报告。** 先重新 fetch。拿过期证据写一份报告，比说「我重新拉一下」更糟。
+- **没有条目时**（已被清理，或提问者只有远端信息），直说，并请对方给 `doctor` 加 `fetch` 的 JSON。不要凭记忆拼一份报告。
+
 ## 他的阻塞变成我们的工作项
 
 这页最重要的一条。
@@ -73,4 +91,5 @@ title: Issue 处理规范
 .\sync-issues.ps1
 .\sync-issues.ps1 -Reply 12 -BodyFile .\reply.md -AiDrafted
 .\sync-issues.ps1 -Close 12 -Body "0.4.1 已修" -AiDrafted
+python skills\github-safe-fetch\scripts\gh_safe.py report <条目> --out report.md --markdown
 ```

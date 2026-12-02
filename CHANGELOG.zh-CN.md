@@ -1,0 +1,145 @@
+# 更新日志
+
+倒序记录。格式参考 Keep a Changelog，版本号遵循 SemVer。
+
+[English](CHANGELOG.md)
+
+## [0.5.0] - 2026-12-02（尚未打 tag）
+
+补三件最常被追问、也最容易含糊过去的事：**这份东西是不是我要的那一份**、**它还能在沙箱里躺多久**、**这个提交是谁签的**。顺带把「说清结论」变成一个命令。
+
+### 新增 · 技能
+
+- `fetch --sha256 <64 位 hex>` —— 钉死期望摘要。下完对不上就删文件、判 `BLOCK`、`risk_kinds` 记 `digest-mismatch`，并且**跳过**杀毒与静态体检：拿到的不是声明的那份东西，后面的命中都没有意义。
+- `--asset` 下载时自动取 GitHub release 附件 API 报的 `digest` 当期望值。manifest 新增 `integrity{algorithm, actual, expected, source, match}`，`source` 只有三种：`pinned`（用户钉的）、`api-digest`（GitHub 报的）、`none`（谁都没声明）。`none` 时就只有下载时自己算的值，不能对外说「校验过来源」。
+- 隔离区 TTL：`fetch --ttl <分钟>`，默认 1440，`AGENT_GITHUB_TTL_MIN` / `DOUBAO_GITHUB_TTL_MIN` 可改，`0` = 不过期。manifest 记 `created_epoch` / `ttl_min` / `expires_epoch` / `expires_at`。
+- `purge --expired` —— 只清过期条目，不动没过期的。
+- `report <条目> [--out <path>] [--markdown]` —— 把一个条目整理成一份结论：来源、大小、SHA-256、完整性结论、杀毒状态、到期时间、命中列表（样本截断到 120 字）、收尾判词。`--markdown` 直接写成能贴给人的文本。
+- MCP：`github_report`（`item` / `write_to` / `markdown_file`），工具数 14 → 15。
+
+### 变更 · 技能
+
+- `list` 输出 `expires_at` / `expires_in_min` / `expired` / `expired_count`，不用自己算时间。
+- `export` 拒绝过期条目，返回错误码 2 并提示「重新 fetch 后导出」。旧字节不该在沙箱里躺着，然后某天被顺手复制出去。
+- `diff` 新增 `signatures{checked, verified, unverified, unknown, details[], all_verified}`，来源是 PR 的 `/pulls/{n}/commits`、单提交的 `commit.verification`、compare 的 `commits`。`--require-signature` 时存在未验签提交会把判定至少提到 `REVIEW`。文案里写清：签名只说明作者身份，不说明代码安全；未签名也不等于恶意。
+- MCP 参数：`github_download` 加 `sha256` / `ttl_minutes`，`github_read_diff` 加 `require_signature`，`github_sandbox_purge` 加 `expired`。
+
+### 修复
+
+- `scan` 曾把 `man["av"]` 写成字符串，后续读 manifest 的人拿不到 `detail`。现在存整个 dict；`report` 对旧格式做了兼容（转成 `{engine: "unknown", status}`）。
+
+### 新增 · 仓库
+
+- `tests/offline.py` —— 不联网的那一半冒烟（不变量、接入模板、钩子闸门、diff 行号对位），CI 每次推送跑它。之所以拆出来：`smoke.py` 要真下 PR patch，CI 里匿名跑会撞限流。
+- `.github/workflows/ci.yml` —— ubuntu + windows × Python 3.10 / 3.13，纯标准库，不跑 `pip install`。
+- 双语文档：`SECURITY.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`，README 两份顶部加了语言互链与「参与」段。
+- `.github/` 模板：PR 模板（含安全影响勾选项，不可留空）、`CODEOWNERS`、`dependabot.yml`（只跟 Actions）。
+- 仓库设置：wiki 与 Discussions 打开，私密漏洞报告入口写进 `SECURITY.md` 与 issue 模板的入口卡。
+- `docs/` 成为正文的唯一源：`x.md` 与 `x-zh.md` 成对，带 Jekyll front matter，`docs/_config.yml` 配 cayman 主题与 `jekyll-relative-links`。原 `wiki/` 目录已删除（页面已迁入，未丢内容）。
+- `publish-wiki.ps1` —— 把 `docs/` 同步成 wiki 页：剥 front matter、把相对 `.md` 链接改写成 wiki 页名、**自动生成** `_Sidebar.md`（英文组 + 中文组）与 `_Footer.md`。映射表里没有的页面直接 throw，避免留下死链。首次需要有人在网页上建出 wiki 首页（GitHub 才创建 `*.wiki.git`），之后每次跑它即可；14 页 + 侧栏 + 页脚已发布。
+- `sync-issues.ps1` —— 拉 issue 与全部评论到仓库外的 `%LOCALAPPDATA%\doubao-agent-toolkit\_State\issues\`（`INDEX.md` + 每条 `issue-N.md`），并维护 `TRIAGE.md` 台账；另有 `-Reply N -Body|-BodyFile` 与 `-Close N` 两个回复模式，`-AiDrafted` 会加一行「AI 助手起草」。
+- `docs/issue-triage.md` / `docs/issue-triage-zh.md` —— Issue 处理规范：三种合法结局、三段式回复、「他的阻塞变成我们的工作项」、六条「绝不做」。
+- `make-release-notes.ps1` —— 从 CHANGELOG 抽一节生成 release notes 文本；只产出文本，不发布。
+- CHANGELOG 拆成双语两份：`CHANGELOG.md`（英文）+ `CHANGELOG.zh-CN.md`，同一提交里一起改。`make-release-notes.ps1` 加 `-Lang en|zh`，release notes 跟条目同语言出。
+- `docs/issue-triage.md` / `docs/issue-triage-zh.md` 增加「证据块」：回复里谈某个具体下载，一律贴 `report` 生成的文本，不写手写摘要——手写的一定会漏掉 `source: none` 和杀毒的 `detail`，而这两行决定我们的话有没有分量。
+- issue 模板按 RimWorld 形态拆成英文与中文**两份文件**：`bug_report.yml` + `bug_report.zh-CN.yml`、`feature_request.yml` + `feature_request.zh-CN.yml`（原先中英同页）。
+
+### 变更 · 仓库
+
+- README 两份的 Layout 段：`wiki/` 换成 `docs/` 与三个脚本，并写明「`docs/` 是源，wiki 是产物，别在网页上改 wiki 页」。
+
+### 说明
+
+- 摘要、TTL、验签这三项都是**证据**，不是安全承诺：摘要对上只证明「和声明的一致」，TTL 只限制「能在沙箱里待多久」，验签只证明「谁签的」。
+- PR 模板里「新增了能执行下载内容的代码路径」这一项，勾上即拒，不留讨论空间。
+- 规则文件的定位没变：`.clinerules`、`.mdc`、`GEMINI.md` 是提示词，真正的闸门仍在 `gh_safe.py` 和隔离区。
+- `docs/` 与 wiki 不能各写各的：要改正文就改 `docs/x.md`，再跑 `publish-wiki.ps1`。
+
+## [0.4.0] - 2026-12-02
+
+补上最常被问的那类问题：「这次更新改了什么，安不安全」。之前只能看仓库当前状态，看不到改动本身。
+
+### 新增
+
+- `diff` 子命令 / `github_read_diff` 工具（MCP 第 14 个，仍然只读、不落盘）：
+  - `--pr N` 看 PR，`--commit SHA|latest` 看单次提交，`--compare A...B` 看两次提交/两个 tag 之间
+  - 只解析 unified diff 的**新增行**（`+` 行），按行号对位后跑下载体检用的同一套规则，命中带 `lines: [行号]`
+  - 返回 `verdict` 与下载同样的三档口径：新增行有 critical/high 命中 → `BLOCK`；中危、动到可执行/脚本、或有文件拿不到 patch → `REVIEW`；其余 `PASS`
+  - `patch_missing` 明确标出「二进制或改动过大，静态看不到」，不假装看过
+- `scanner.scan_added_lines()`：按行匹配规则的入口，与 `text_findings()` 共用 `RULES`，扩规则时两处自动一致。
+- `tests/smoke.py`：新增 `check_diff()`，验行号对位（`@@ -1,3 +1,3 @@` 后删除的危险行不算命中）、真跑一次 commit 与一次 PR。
+
+### 说明
+
+- 只看加法不看减法：后门是加进去的，被删掉的代码不会执行。这条写进了 `notes`，免得被误读成「整个仓库干净」。
+- `PASS` 只代表这次改动没加危险代码，不代表仓库安全——SKILL.md 里专门写了两者的区别。
+- 发版前 `mcp_server.py` 的 `VERSION` 与 CHANGELOG 同步。
+
+## [0.3.0] - 2026-12-02
+
+这一版解决的是「只能给豆包用」：同一个能力接进十一个宿主，每家只吃它自己那套格式。不是一份 `mcpServers` 到处复制——那样复制过去一半的宿主会静默不生效。
+
+### 新增
+
+- `integrations/` —— 每个宿主一个目录，按该宿主的**专有机制**写：
+  - Claude Code：`PreToolUse` 钩子（`hooks/guard_sandbox.py`）+ `/gh-audit` 斜杠命令。钩子返回的 deny 在 `bypassPermissions` 下依然生效，这是十家里唯一不依赖模型自觉的拦截点。
+  - Codex CLI：`config.toml` 的 `mcp_servers` + `env_vars` 白名单 + `[profiles.gh-read] sandbox_mode = "read-only"`。
+  - Gemini CLI：扩展包。清单用 `${extensionPath}` 引脚本，`settings` 数组声明 `GH_TOKEN`（`sensitive: true` 走 keychain），`commands/gh-audit.toml` 是斜杠命令。
+  - Cline：`autoApprove` 只放行纯读工具 + `CLINE_COMMAND_PERMISSIONS` 命令策略（deny 覆盖 allow）。
+  - Cursor：`.cursor/rules/*.mdc`（纯 `.md` 会被忽略）+ `${env:GH_TOKEN}`。
+  - Windsurf：`trigger: model_decision` 规则（四种触发里最省 token 的一种）+ `${env:...}`，并标注 12000 / 6000 字符与 100 工具上限。
+  - Continue：`config.yaml` 的列表式 `mcpServers`（写成字典会过不了 schema）+ `.continue/rules`。
+  - VS Code / Copilot：便携 `mcpServers` 放仓库根 `.mcp.json`，说明旧 `.vscode/mcp.json` 的 `servers` 格式已废弃。
+  - Claude Desktop：`claude_desktop_config.json` + Projects 常驻指令文本。
+  - Cherry Studio：只在 UI 里加，给可粘贴 JSON 与三个坑（明文 token、反斜杠转义、别开自动批准）。
+  - 豆包：原生技能，外加「换一次性云主机真跑」这条别家没有的路径。
+- `integrations/install.py` —— 替换 `{{MCP}}` 等占位符、按目标写文件、写完做 JSON/TOML 语法校验。默认不覆盖、不动已有配置；`--dry-run` 可先看会写什么。
+- `integrations/claude-code/hooks/guard_sandbox.py` —— 只在命令碰到隔离区路径时介入（执行、`chmod +x`、`pip install` 指向隔离区、写注册表建服务），另对「关杀软 / 给杀软加白」无条件拒绝。`--selftest` 11 条样例。
+- `tests/smoke.py` 增加 `check_integrations()`：所有接入件模板齐全、JSON 全部可解析、钩子自测通过、安装器能列出目标。
+
+### 说明
+
+- **支持级别分开标注：豆包 `verified`，其余十家 `docs-only`。** 豆包这条本机跑过安装、`doctor`、`search`、`fetch` + 卡巴斯基体检、MCP 13 工具、冒烟测试；十家适配件是按官方文档写的，本机没有对应客户端，**没有实测**。`install.py --list` 的 status 列、每份 README 顶部横幅、两个根 README 都写明这一点，不让「装上了」听起来像「验过了」。
+- 规则文件（`AGENTS.md`、`GEMINI.md`、`.mdc`、`.clinerules`）是**提示词**，不是防线。真正的边界仍在 `gh_safe.py` 和隔离区——那里没有「运行」这个动作可调。
+- 装了 Gemini 扩展会在扩展目录留一份 `scripts/` 拷贝，升级技能后需重跑 `install.py`。
+- 未核对项：Claude Desktop 与 Cherry Studio 的字段形态按当前版本撰写，其版本间改过；文中已标出「以你版本为准」的位置。
+
+## [0.2.0] - 2026-12-02
+
+这一版解决的是可移植性：`0.1.0` 把 `gh` 当成唯一入口，等于没装 `gh` 的机器上一行也读不了。
+
+### 移除
+
+- **`gh` 不再是硬依赖。** 传输层换成标准库 REST 优先，`gh api` 只在网络层失败时兜底。原因不只是「少一个依赖」：实测有机器上 `gh api` 会卡在 TLS 握手，而标准库直连 0.5 秒就通。
+- 旧输出里的 `gh_authenticated` / `gh_error` 两个键移除，由新的 `api` 对象取代（`mode` / `backend` / `token_source` / `authenticated` / `limit` / `remaining` / `error`）。
+
+### 新增
+
+- `scripts/ghapi.py` —— 传输层。令牌按 `GH_TOKEN` → `GITHUB_TOKEN` → `gh auth token` → 匿名 逐级取；匿名 60 次/小时，有令牌 5000 次/小时，被限流时错误信息里直接给出重置时间。
+- `scripts/mcp_server.py` —— stdio MCP 服务器，13 个工具，纯标准库，不需要 `pip install mcp`。**不含任何独立安全逻辑**，全部转发给 `gh_safe.py` 子进程，所以换入口绕不过域名白名单与隔离区。
+- `references/mcp.md` —— MCP 工具表与客户端配置。
+- `tests/smoke.py` —— 不变量（源码里不存在执行通道）+ CLI 端到端 + 真起 MCP 进程跑 `initialize` / `tools/list` / `tools/call`。
+- 每个子命令都接受 `--api auto|rest|gh`，也可用 `GF_API` 环境变量。
+- `AGENT_GITHUB_SANDBOX` 作为隔离区变量的中性名，`DOUBAO_GITHUB_SANDBOX` 保持兼容。
+
+### 修复
+
+- `install.ps1 -Force` 在目标已存在时会嵌套复制成 `github-safe-fetch\github-safe-fetch`（0.1.0 的 bug，等于重装从没真正升级过）。改为逐文件覆盖，写完逐个核对哈希，写不进去就报错退出，不再打印「已安装」骗人。
+- 安装时如果发现 0.1.0 留下的嵌套副本会给出提示——那棵树拦截删除，只能手动清。
+
+### 安全
+
+- API 只接受以 `/` 开头的路径，传完整 URL 一律拒绝，防远端内容诱导工具去请求别的地址。
+- 下载、落点校验、解包放行、导出规则一行未改，安全边界仍只有 `gh_safe.py` 一份实现。
+
+### 兼容性
+
+命令行接口向后兼容：`--no-defender` 仍是 `--no-av` 的别名，旧的隔离区路径与旧环境变量继续可用。
+
+## [0.1.0] - 2026-12-02
+
+首个版本。
+
+- `gh_safe.py`：搜索、仓库概览、目录树、远程读文件、release 列表、下载到隔离区、压缩包清单体检、只解惰性文件、导出、重扫、清理。
+- `scanner.py`：23 条静态规则 + 卡巴斯基 `avp.com` 集成（Defender 兜底），解析逐条命中而不是那个恒为 0 的计数器。
+- 判定三档 `PASS` / `REVIEW` / `BLOCK`；下载打 Mark-of-the-Web；压缩包不解包；没有任何执行下载内容的代码路径。

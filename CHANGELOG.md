@@ -1,152 +1,145 @@
 # Changelog
 
-倒序记录。格式参考 Keep a Changelog，版本号遵循 SemVer。
+Newest first. Format follows Keep a Changelog; versions follow SemVer.
 
-## [0.5.0] - 2026-12-02
+[中文](CHANGELOG.zh-CN.md)
 
-补三件最常被追问、也最容易含糊过去的事：**这份东西是不是我要的那一份**、**它还能在沙箱里躺多久**、**这个提交是谁签的**。顺带把「说清结论」变成一个命令。
+## [0.5.0] - 2026-12-02 (not tagged yet)
 
-### 新增
+Three questions that keep coming up, and that were easiest to wave through: **is this the file I asked for**, **how long may it sit in the sandbox**, **who signed this commit**. Plus: turning "state the conclusion" into a command.
 
-- `fetch --sha256 <64 位 hex>` —— 钉死期望摘要。下完对不上就删文件、判 `BLOCK`、`risk_kinds` 记 `digest-mismatch`，并且**跳过**杀毒与静态体检：拿到的不是声明的那份东西，后面的命中都没有意义。
-- `--asset` 下载时自动取 GitHub release 附件 API 报的 `digest` 当期望值。manifest 新增 `integrity{algorithm, actual, expected, source, match}`，`source` 只有三种：`pinned`（用户钉的）、`api-digest`（GitHub 报的）、`none`（谁都没声明）。`none` 时就只有下载时自己算的值，不能对外说「校验过来源」。
-- 隔离区 TTL：`fetch --ttl <分钟>`，默认 1440，`AGENT_GITHUB_TTL_MIN` / `DOUBAO_GITHUB_TTL_MIN` 可改，`0` = 不过期。manifest 记 `created_epoch` / `ttl_min` / `expires_epoch` / `expires_at`。
-- `purge --expired` —— 只清过期条目，不动没过期的。
-- `report <条目> [--out <path>] [--markdown]` —— 把一个条目整理成一份结论：来源、大小、SHA-256、完整性结论、杀毒状态、到期时间、命中列表（样本截断到 120 字）、收尾判词。`--markdown` 直接写成能贴给人的文本。
-- MCP：`github_report`（`item` / `write_to` / `markdown_file`），工具数 14 → 15。
+### Added · skill
 
-### 变更
+- `fetch --sha256 <64-hex>` — pins the expected digest. On a mismatch the file is deleted, the verdict is `BLOCK`, `risk_kinds` records `digest-mismatch`, and the AV and static scans are **skipped**: what landed is not what was declared, so findings would describe some other file.
+- `--asset` downloads take the `digest` GitHub reports for that release asset as the expected value. The manifest gains `integrity{algorithm, actual, expected, source, match}`, where `source` is `pinned`, `api-digest`, or `none`. With `none` all you have is the hash computed at download time — not grounds for saying the origin was verified.
+- Quarantine TTL: `fetch --ttl <minutes>`, default 1440, overridable via `AGENT_GITHUB_TTL_MIN` / `DOUBAO_GITHUB_TTL_MIN`, `0` means never. The manifest records `created_epoch` / `ttl_min` / `expires_epoch` / `expires_at`.
+- `purge --expired` — removes expired items only.
+- `report <item> [--out <path>] [--markdown]` — one item as a single conclusion: source, size, SHA-256, integrity verdict, AV status, expiry, findings (samples truncated to 120 characters), closing line. `--markdown` writes the pasteable version directly.
+- MCP: `github_report` (`item` / `write_to` / `markdown_file`); tool count 14 → 15.
 
-- `list` 输出 `expires_at` / `expires_in_min` / `expired` / `expired_count`，不用自己算时间。
-- `export` 拒绝过期条目，返回错误码 2 并提示「重新 fetch 后导出」。旧字节不该在沙箱里躺着，然后某天被顺手复制出去。
-- `diff` 新增 `signatures{checked, verified, unverified, unknown, details[], all_verified}`，来源是 PR 的 `/pulls/{n}/commits`、单提交的 `commit.verification`、compare 的 `commits`。`--require-signature` 时存在未验签提交会把判定至少提到 `REVIEW`。文案里写清：签名只说明作者身份，不说明代码安全；未签名也不等于恶意。
-- MCP 参数：`github_download` 加 `sha256` / `ttl_minutes`，`github_read_diff` 加 `require_signature`，`github_sandbox_purge` 加 `expired`。
+### Changed · skill
 
-### 修复
+- `list` reports `expires_at` / `expires_in_min` / `expired` / `expired_count`, so callers stop doing date arithmetic.
+- `export` refuses expired items with error code 2 and points at "fetch again". Old bytes should not sit in the sandbox waiting to be copied out some day.
+- `diff` gains `signatures{checked, verified, unverified, unknown, details[], all_verified}`, sourced from `/pulls/{n}/commits`, `commit.verification` for a single commit, and `commits` for compare. With `--require-signature`, any unverified commit pushes the verdict to at least `REVIEW`. The wording is explicit: a signature proves who signed, not that the code is safe; unsigned is not the same as malicious.
+- MCP arguments: `github_download` gains `sha256` / `ttl_minutes`, `github_read_diff` gains `require_signature`, `github_sandbox_purge` gains `expired`.
 
-- `scan` 曾把 `man["av"]` 写成字符串，后续读 manifest 的人拿不到 `detail`。现在存整个 dict；`report` 对旧格式做了兼容（转成 `{engine: "unknown", status}`）。
+### Fixed
 
-### 说明
+- `scan` stored `man["av"]` as a string, so anything reading the manifest later lost `detail`. It now stores the whole dict; `report` tolerates the old shape by converting it to `{engine: "unknown", status}`.
 
-- 这三项都是**证据**，不是安全承诺：摘要对上只证明「和声明的一致」，TTL 只限制「能在沙箱里待多久」，验签只证明「谁签的」。
+### Added · repository
 
-## [Unreleased]
+- `tests/offline.py` — the network-free half of the smoke test (invariants, adapter templates, hook guard, diff line mapping); CI runs it on every push. Split out because `smoke.py` downloads real PR patches and anonymous CI runs hit the rate limit.
+- `.github/workflows/ci.yml` — ubuntu + windows × Python 3.10 / 3.13, standard library only, no `pip install`.
+- Bilingual documents: `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`; both READMEs gained a language switch and a "Contributing" section at the top.
+- `.github/` templates: PR template (with a security-impact checkbox that cannot be left blank), `CODEOWNERS`, `dependabot.yml` (Actions only).
+- Repository settings: wiki and Discussions enabled; the private vulnerability reporting entry point is written into `SECURITY.md` and into the issue-template entry card.
+- `docs/` is now the single source for the prose: `x.md` and `x-zh.md` in pairs, with Jekyll front matter; `docs/_config.yml` sets the cayman theme and `jekyll-relative-links`. The old `wiki/` directory is gone — its pages were migrated, nothing was lost.
+- `publish-wiki.ps1` — syncs `docs/` into wiki pages: strips front matter, rewrites relative `.md` links to wiki page names, and **generates** `_Sidebar.md` (English group + Chinese group) and `_Footer.md`. A page missing from the mapping table throws, so no dead links survive. The first wiki page still has to be created in the browser (only then does GitHub create `*.wiki.git`); after that the script handles it. 14 pages + sidebar + footer are live.
+- `sync-issues.ps1` — pulls issues and every comment into `%LOCALAPPDATA%\doubao-agent-toolkit\_State\issues\` (`INDEX.md` plus one `issue-N.md` each) and maintains the `TRIAGE.md` ledger; also has `-Reply N -Body|-BodyFile` and `-Close N`, with `-AiDrafted` adding an "AI-drafted" line.
+- `docs/issue-triage.md` / `docs/issue-triage-zh.md` — the issue handling spec: three legal endings, a three-part reply, "their blocker becomes our work item", six "never do" rules.
+- `make-release-notes.ps1` — extracts one version's section from the CHANGELOG into release-notes text. Text only; it does not publish.
+- The CHANGELOG is now a pair: `CHANGELOG.md` (English) and `CHANGELOG.zh-CN.md`, committed together. `make-release-notes.ps1` gained `-Lang en|zh`, so release notes come out in the same language as the entry.
+- `docs/issue-triage.md` / `docs/issue-triage-zh.md` gained the **evidence block**: any reply about a specific download quotes `report` output instead of a hand-written summary — a hand summary drops `source: none` and the AV `detail`, which are the two lines that decide whether the claim means anything.
+- Issue templates split into separate English and Chinese files, RimWorld style: `bug_report.yml` + `bug_report.zh-CN.yml`, `feature_request.yml` + `feature_request.zh-CN.yml` (previously one page for both languages).
 
-仓库工程化，不改技能行为，所以不动版本号（这批随 0.5.0 一起发）。
+### Changed · repository
 
-### 新增
+- The Layout section of both READMEs: `wiki/` became `docs/` plus the three scripts, with the line "`docs/` is the source, the wiki is generated — do not edit wiki pages in the browser".
 
-- `tests/offline.py` —— 不联网的那一半冒烟（不变量、接入模板、钩子闸门、diff 行号对位），CI 每次推送跑它。之所以拆出来：`smoke.py` 要真下 PR patch，CI 里匿名跑会撞限流。
-- `.github/workflows/ci.yml` —— ubuntu + windows × Python 3.10 / 3.13，纯标准库，不跑 `pip install`。
-- 双语文档：`SECURITY.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`，README 两份顶部加了语言互链与「参与」段。
-- `.github/` 模板：PR 模板（含安全影响勾选项，不可留空）、`CODEOWNERS`、`dependabot.yml`（只跟 Actions）。
-- 仓库设置：wiki 与 Discussions 打开，私密漏洞报告入口写进 `SECURITY.md` 与 issue 模板的入口卡。
-- `docs/` 成为正文的唯一源：`x.md` 与 `x-zh.md` 成对，带 Jekyll front matter，`docs/_config.yml` 配 cayman 主题与 `jekyll-relative-links`。原 `wiki/` 目录已删除（页面已迁入，未丢内容）。
-- `publish-wiki.ps1` —— 把 `docs/` 同步成 wiki 页：剥 front matter、把相对 `.md` 链接改写成 wiki 页名、**自动生成** `_Sidebar.md`（英文组 + 中文组）与 `_Footer.md`。映射表里没有的页面直接 throw，避免留下死链。首次需要有人在网页上建出 wiki 首页（GitHub 才创建 `*.wiki.git`），之后每次跑它即可；14 页 + 侧栏 + 页脚已发布。
-- `sync-issues.ps1` —— 拉 issue 与全部评论到仓库外的 `%LOCALAPPDATA%\doubao-agent-toolkit\_State\issues\`（`INDEX.md` + 每条 `issue-N.md`），并维护 `TRIAGE.md` 台账；另有 `-Reply N -Body|-BodyFile` 与 `-Close N` 两个回复模式，`-AiDrafted` 会加一行「AI 助手起草」。
-- `docs/issue-triage.md` / `docs/issue-triage-zh.md` —— Issue 处理规范：三种合法结局、三段式回复、「他的阻塞变成我们的工作项」、六条「绝不做」。
-- `make-release-notes.ps1` —— 从 CHANGELOG 抽一节生成 release notes 文本；只产出文本，不发布。
-- issue 模板按 RimWorld 形态拆成英文与中文**两份文件**：`bug_report.yml` + `bug_report.zh-CN.yml`、`feature_request.yml` + `feature_request.zh-CN.yml`（原先中英同页）。
+### Notes
 
-### 变更
-
-- README 两份的 Layout 段：`wiki/` 换成 `docs/` 与三个脚本，并写明「`docs/` 是源，wiki 是产物，别在网页上改 wiki 页」。
-
-### 尚未完成
-
-- CHANGELOG 仍是中文单份，与 RimWorld 的双份（`.md` + `.zh-CN.md`）还没对齐。
-
-### 说明
-
-- PR 模板里「新增了能执行下载内容的代码路径」这一项，勾上即拒，不留讨论空间。
-- 规则文件的定位没变：`.clinerules`、`.mdc`、`GEMINI.md` 是提示词，真正的闸门仍在 `gh_safe.py` 和隔离区。
-- `docs/` 与 wiki 不能各写各的：要改正文就改 `docs/x.md`，再跑 `publish-wiki.ps1`。
+- All three additions are **evidence**, not safety promises: a matching digest only says "same as declared", the TTL only bounds "how long it may sit there", a signature only says "who signed it".
+- The PR template's "added a code path that can execute downloaded content" box means rejection when ticked. No discussion.
+- Rule files keep their status: `.clinerules`, `.mdc`, `GEMINI.md` are prompts; the real gate is still `gh_safe.py` and the quarantine directory.
+- `docs/` and the wiki cannot drift apart: to change the text, edit `docs/x.md` and run `publish-wiki.ps1`.
 
 ## [0.4.0] - 2026-12-02
 
-补上最常被问的那类问题：「这次更新改了什么，安不安全」。之前只能看仓库当前状态，看不到改动本身。
+Answers the question asked most often: "what changed in this update, and is it safe". Before this, you could see the repository as it stands, but not the change itself.
 
-### 新增
+### Added
 
-- `diff` 子命令 / `github_read_diff` 工具（MCP 第 14 个，仍然只读、不落盘）：
-  - `--pr N` 看 PR，`--commit SHA|latest` 看单次提交，`--compare A...B` 看两次提交/两个 tag 之间
-  - 只解析 unified diff 的**新增行**（`+` 行），按行号对位后跑下载体检用的同一套规则，命中带 `lines: [行号]`
-  - 返回 `verdict` 与下载同样的三档口径：新增行有 critical/high 命中 → `BLOCK`；中危、动到可执行/脚本、或有文件拿不到 patch → `REVIEW`；其余 `PASS`
-  - `patch_missing` 明确标出「二进制或改动过大，静态看不到」，不假装看过
-- `scanner.scan_added_lines()`：按行匹配规则的入口，与 `text_findings()` 共用 `RULES`，扩规则时两处自动一致。
-- `tests/smoke.py`：新增 `check_diff()`，验行号对位（`@@ -1,3 +1,3 @@` 后删除的危险行不算命中）、真跑一次 commit 与一次 PR。
+- `diff` subcommand / `github_read_diff` tool (MCP tool #14, still read-only, nothing written):
+  - `--pr N` for a pull request, `--commit SHA|latest` for a single commit, `--compare A...B` between two commits or tags
+  - parses only the **added lines** of the unified diff, maps them back to line numbers, and runs the same rules the download scan uses; findings carry `lines: [n]`
+  - returns `verdict` on the same three-level scale: critical or high on an added line → `BLOCK`; medium, a touched script or executable, or a file whose patch could not be fetched → `REVIEW`; otherwise `PASS`
+  - `patch_missing` states plainly "binary, or too large for a static look" instead of pretending it looked
+- `scanner.scan_added_lines()` — the line-oriented entry point, sharing `RULES` with `text_findings()`, so adding a rule stays consistent in both places.
+- `tests/smoke.py` — new `check_diff()`, verifying line mapping (a dangerous line that was deleted after `@@ -1,3 +1,3 @@` does not count) and running one real commit and one real PR.
 
-### 说明
+### Notes
 
-- 只看加法不看减法：后门是加进去的，被删掉的代码不会执行。这条写进了 `notes`，免得被误读成「整个仓库干净」。
-- `PASS` 只代表这次改动没加危险代码，不代表仓库安全——SKILL.md 里专门写了两者的区别。
-- 发版前 `mcp_server.py` 的 `VERSION` 与 CHANGELOG 同步为 0.4.0。
+- Additions only, never deletions: backdoors are added, and deleted code does not execute. This is written into `notes` so it is not misread as "the whole repository is clean".
+- A `PASS` means this change added no dangerous code, not that the repository is safe — SKILL.md spells out the difference.
+- Before a release, `VERSION` in `mcp_server.py` and this file are set to the same number.
 
 ## [0.3.0] - 2026-12-02
 
-这一版解决的是「只能给豆包用」：同一个能力接进十一个宿主，每家只吃它自己那套格式。不是一份 `mcpServers` 到处复制——那样复制过去一半的宿主会静默不生效。
+Solves "Doubao only": one capability wired into eleven hosts, each in that host's own format. Not a single `mcpServers` block copied around — half of those hosts would silently ignore it.
 
-### 新增
+### Added
 
-- `integrations/` —— 每个宿主一个目录，按该宿主的**专有机制**写：
-  - Claude Code：`PreToolUse` 钩子（`hooks/guard_sandbox.py`）+ `/gh-audit` 斜杠命令。钩子返回的 deny 在 `bypassPermissions` 下依然生效，这是十家里唯一不依赖模型自觉的拦截点。
-  - Codex CLI：`config.toml` 的 `mcp_servers` + `env_vars` 白名单 + `[profiles.gh-read] sandbox_mode = "read-only"`。
-  - Gemini CLI：扩展包。清单用 `${extensionPath}` 引脚本，`settings` 数组声明 `GH_TOKEN`（`sensitive: true` 走 keychain），`commands/gh-audit.toml` 是斜杠命令。
-  - Cline：`autoApprove` 只放行纯读工具 + `CLINE_COMMAND_PERMISSIONS` 命令策略（deny 覆盖 allow）。
-  - Cursor：`.cursor/rules/*.mdc`（纯 `.md` 会被忽略）+ `${env:GH_TOKEN}`。
-  - Windsurf：`trigger: model_decision` 规则（四种触发里最省 token 的一种）+ `${env:...}`，并标注 12000 / 6000 字符与 100 工具上限。
-  - Continue：`config.yaml` 的列表式 `mcpServers`（写成字典会过不了 schema）+ `.continue/rules`。
-  - VS Code / Copilot：便携 `mcpServers` 放仓库根 `.mcp.json`，说明旧 `.vscode/mcp.json` 的 `servers` 格式已废弃。
-  - Claude Desktop：`claude_desktop_config.json` + Projects 常驻指令文本。
-  - Cherry Studio：只在 UI 里加，给可粘贴 JSON 与三个坑（明文 token、反斜杠转义、别开自动批准）。
-  - 豆包：原生技能，外加「换一次性云主机真跑」这条别家没有的路径。
-- `integrations/install.py` —— 替换 `{{MCP}}` 等占位符、按目标写文件、写完做 JSON/TOML 语法校验。默认不覆盖、不动已有配置；`--dry-run` 可先看会写什么。
-- `integrations/claude-code/hooks/guard_sandbox.py` —— 只在命令碰到隔离区路径时介入（执行、`chmod +x`、`pip install` 指向隔离区、写注册表建服务），另对「关杀软 / 给杀软加白」无条件拒绝。`--selftest` 11 条样例。
-- `tests/smoke.py` 增加 `check_integrations()`：所有接入件模板齐全、JSON 全部可解析、钩子自测通过、安装器能列出目标。
+- `integrations/` — one directory per host, written against that host's **own** mechanism:
+  - Claude Code: a `PreToolUse` hook (`hooks/guard_sandbox.py`) plus a `/gh-audit` slash command. The hook's deny still holds under `bypassPermissions` — the only interception point among the eleven that does not depend on the model behaving.
+  - Codex CLI: `mcp_servers` in `config.toml` + an `env_vars` allowlist + `[profiles.gh-read] sandbox_mode = "read-only"`.
+  - Gemini CLI: an extension bundle. The manifest references scripts via `${extensionPath}`, the `settings` array declares `GH_TOKEN` (`sensitive: true`, goes to the keychain), and `commands/gh-audit.toml` is the slash command.
+  - Cline: `autoApprove` for read-only tools only + a `CLINE_COMMAND_PERMISSIONS` command policy (deny beats allow).
+  - Cursor: `.cursor/rules/*.mdc` (a plain `.md` is ignored) + `${env:GH_TOKEN}`.
+  - Windsurf: `trigger: model_decision` rules (the cheapest of the four triggers in tokens) + `${env:...}`, with the 12000 / 6000 character and 100 tool limits noted.
+  - Continue: list-form `mcpServers` in `config.yaml` (a dict fails schema validation) + `.continue/rules`.
+  - VS Code / Copilot: portable `mcpServers` in the repo-root `.mcp.json`, noting that the old `.vscode/mcp.json` `servers` shape is deprecated.
+  - Claude Desktop: `claude_desktop_config.json` + a Projects standing-instruction text.
+  - Cherry Studio: UI only, with pasteable JSON and three traps (plaintext token, backslash escaping, do not enable auto-approve).
+  - Doubao: a native skill, plus the "run it on a disposable cloud VM" path no other host here has.
+- `integrations/install.py` — substitutes `{{MCP}}` and friends, writes per target, then validates JSON/TOML syntax. Does not overwrite or touch existing config by default; `--dry-run` shows what would be written.
+- `integrations/claude-code/hooks/guard_sandbox.py` — intervenes only when a command touches the quarantine path (executing something there, `chmod +x`, `pip install` pointed at it, writing registry entries or services), and unconditionally refuses "turn off the AV / add the AV to exclusions". `--selftest` covers 11 samples.
+- `tests/smoke.py` gains `check_integrations()`: every adapter template present, all JSON parses, hook self-test passes, installer lists its targets.
 
-### 说明
+### Notes
 
-- **支持级别分开标注：豆包 `verified`，其余十家 `docs-only`。** 豆包这条本机跑过安装、`doctor`、`search`、`fetch` + 卡巴斯基体检、MCP 13 工具、冒烟测试；十家适配件是按官方文档写的，本机没有对应客户端，**没有实测**。`install.py --list` 的 status 列、每份 README 顶部横幅、两个根 README 都写明这一点，不让「装上了」听起来像「验过了」。
-- 规则文件（`AGENTS.md`、`GEMINI.md`、`.mdc`、`.clinerules`）是**提示词**，不是防线。真正的边界仍在 `gh_safe.py` 和隔离区——那里没有「运行」这个动作可调。
-- 装了 Gemini 扩展会在扩展目录留一份 `scripts/` 拷贝，升级技能后需重跑 `install.py`。
-- 未核对项：Claude Desktop 与 Cherry Studio 的字段形态按当前版本撰写，其版本间改过；文中已标出「以你版本为准」的位置。
+- **Support level is labelled separately: Doubao `verified`, the other ten `docs-only`.** The Doubao path was run on this machine — install, `doctor`, `search`, `fetch` with a Kaspersky scan, MCP 13 tools, smoke test. The ten adapters are written from vendor documentation, with no such client available here, and were **not run**. The status column of `install.py --list`, the banner at the top of each README, and both root READMEs all say so, so that "installed" never sounds like "verified".
+- Rule files (`AGENTS.md`, `GEMINI.md`, `.mdc`, `.clinerules`) are **prompts**, not a defence line. The real boundary is still `gh_safe.py` and the quarantine — there is no "run" verb to call there.
+- Installing the Gemini extension leaves a copy of `scripts/` in the extension directory; re-run `install.py` after upgrading the skill.
+- Unchecked: the field shapes for Claude Desktop and Cherry Studio follow current versions and have changed across releases; the text marks where "your version may differ".
 
 ## [0.2.0] - 2026-12-02
 
-这一版解决的是可移植性：`0.1.0` 把 `gh` 当成唯一入口，等于没装 `gh` 的机器上一行也读不了。
+About portability: 0.1.0 treated `gh` as the only entry point, which meant a machine without `gh` could not read a single line.
 
-### 移除
+### Removed
 
-- **`gh` 不再是硬依赖。** 传输层换成标准库 REST 优先，`gh api` 只在网络层失败时兜底。原因不只是「少一个依赖」：实测有机器上 `gh api` 会卡在 TLS 握手，而标准库直连 0.5 秒就通。
-- 旧输出里的 `gh_authenticated` / `gh_error` 两个键移除，由新的 `api` 对象取代（`mode` / `backend` / `token_source` / `authenticated` / `limit` / `remaining` / `error`）。
+- **`gh` is no longer a hard dependency.** The transport is now standard-library REST first, with `gh api` as a fallback only when the network layer fails. Not merely "one dependency fewer": on one machine here `gh api` hung on the TLS handshake while the standard library connected in 0.5 s.
+- The old `gh_authenticated` / `gh_error` keys are gone, replaced by an `api` object (`mode` / `backend` / `token_source` / `authenticated` / `limit` / `remaining` / `error`).
 
-### 新增
+### Added
 
-- `scripts/ghapi.py` —— 传输层。令牌按 `GH_TOKEN` → `GITHUB_TOKEN` → `gh auth token` → 匿名 逐级取；匿名 60 次/小时，有令牌 5000 次/小时，被限流时错误信息里直接给出重置时间。
-- `scripts/mcp_server.py` —— stdio MCP 服务器，13 个工具，纯标准库，不需要 `pip install mcp`。**不含任何独立安全逻辑**，全部转发给 `gh_safe.py` 子进程，所以换入口绕不过域名白名单与隔离区。
-- `references/mcp.md` —— MCP 工具表与客户端配置。
-- `tests/smoke.py` —— 不变量（源码里不存在执行通道）+ CLI 端到端 + 真起 MCP 进程跑 `initialize` / `tools/list` / `tools/call`。
-- 每个子命令都接受 `--api auto|rest|gh`，也可用 `GF_API` 环境变量。
-- `AGENT_GITHUB_SANDBOX` 作为隔离区变量的中性名，`DOUBAO_GITHUB_SANDBOX` 保持兼容。
+- `scripts/ghapi.py` — the transport. Token resolution in order: `GH_TOKEN` → `GITHUB_TOKEN` → `gh auth token` → anonymous. Anonymous gets 60 requests an hour, a token 5000; rate-limit errors state the reset time.
+- `scripts/mcp_server.py` — a stdio MCP server with 13 tools, standard library only, no `pip install mcp`. **It holds no security logic of its own**; everything is forwarded to a `gh_safe.py` subprocess, so a different entry point cannot bypass the domain allowlist or the quarantine.
+- `references/mcp.md` — the MCP tool table and client configuration.
+- `tests/smoke.py` — invariants (no execution path in the source) + CLI end to end + a real MCP process running `initialize` / `tools/list` / `tools/call`.
+- Every subcommand accepts `--api auto|rest|gh`, or `GF_API`.
+- `AGENT_GITHUB_SANDBOX` as the neutral name for the quarantine variable; `DOUBAO_GITHUB_SANDBOX` stays compatible.
 
-### 修复
+### Fixed
 
-- `install.ps1 -Force` 在目标已存在时会嵌套复制成 `github-safe-fetch\github-safe-fetch`（0.1.0 的 bug，等于重装从没真正升级过）。改为逐文件覆盖，写完逐个核对哈希，写不进去就报错退出，不再打印「已安装」骗人。
-- 安装时如果发现 0.1.0 留下的嵌套副本会给出提示——那棵树拦截删除，只能手动清。
+- `install.ps1 -Force` nested the copy into `github-safe-fetch\github-safe-fetch` when the target already existed — a 0.1.0 bug that meant reinstalling never actually upgraded. It now overwrites file by file, verifies each hash after writing, and exits with an error when a write fails instead of printing "installed".
+- Installation now warns when it finds a nested copy left behind by 0.1.0 — that tree blocks deletion and has to be cleaned by hand.
 
-### 安全
+### Security
 
-- API 只接受以 `/` 开头的路径，传完整 URL 一律拒绝，防远端内容诱导工具去请求别的地址。
-- 下载、落点校验、解包放行、导出规则一行未改，安全边界仍只有 `gh_safe.py` 一份实现。
+- The API accepts only paths starting with `/`; a full URL is always refused, so remote content cannot steer a tool towards another host.
+- Download, landing checks, archive release, and export rules are unchanged, line for line: the boundary still has exactly one implementation, `gh_safe.py`.
 
-### 兼容性
+### Compatibility
 
-命令行接口向后兼容：`--no-defender` 仍是 `--no-av` 的别名，旧的隔离区路径与旧环境变量继续可用。
+The command line stays backward compatible: `--no-defender` remains an alias for `--no-av`, and old quarantine paths and environment variables keep working.
 
 ## [0.1.0] - 2026-12-02
 
-首个版本。
+First release.
 
-- `gh_safe.py`：搜索、仓库概览、目录树、远程读文件、release 列表、下载到隔离区、压缩包清单体检、只解惰性文件、导出、重扫、清理。
-- `scanner.py`：23 条静态规则 + 卡巴斯基 `avp.com` 集成（Defender 兜底），解析逐条命中而不是那个恒为 0 的计数器。
-- 判定三档 `PASS` / `REVIEW` / `BLOCK`；下载打 Mark-of-the-Web；压缩包不解包；没有任何执行下载内容的代码路径。
+- `gh_safe.py`: search, repository overview, tree, remote file read, release list, download into quarantine, archive manifest inspection, inert-only extraction, export, rescan, cleanup.
+- `scanner.py`: 23 static rules plus Kaspersky `avp.com` integration (Defender as fallback), parsing individual findings instead of that counter which was always zero.
+- Three verdicts `PASS` / `REVIEW` / `BLOCK`; downloads carry Mark-of-the-Web; archives are never extracted in place; no code path executes downloaded content.

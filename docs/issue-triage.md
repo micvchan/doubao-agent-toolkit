@@ -44,6 +44,22 @@ Specific, answerable in one go:
 - Bad: provide more logs
 - Bad: check your environment
 
+## The evidence block
+
+Every reply that discusses a specific download carries exactly one evidence block, and it is **generated, not written by hand**:
+
+```powershell
+python skills\github-safe-fetch\scripts\gh_safe.py report <item> --out report.md --markdown
+```
+
+`report` fills in source, size, SHA-256, the integrity conclusion (`source: pinned` / `api-digest` / `none`), AV status with its `detail`, expiry, and findings with samples truncated to 120 characters. Paste it as it comes out. A hand-written summary reliably drops the two lines a reporter most needs — `source: none` and the AV `detail` — and those are exactly the lines that decide whether our claim means anything.
+
+Three rules for the block:
+
+- **`source: none` stays visible.** It means nobody declared a digest; the hash is our own arithmetic on bytes we just downloaded, not a verification against anyone's statement.
+- **`expired: true` is not a report.** Fetch again first. A report of stale evidence is worse than saying "let me re-pull it".
+- **When there is no item** (already purged, or the reporter only has remote data), say so and ask for `doctor` plus the `fetch` JSON. Do not reconstruct a report from memory.
+
 ## Their blocker becomes our work item
 
 The important rule on this page.
@@ -73,4 +89,5 @@ The important rule on this page.
 .\sync-issues.ps1
 .\sync-issues.ps1 -Reply 12 -BodyFile .\reply.md -AiDrafted
 .\sync-issues.ps1 -Close 12 -Body "Fixed in 0.4.1" -AiDrafted
+python skills\github-safe-fetch\scripts\gh_safe.py report <item> --out report.md --markdown
 ```

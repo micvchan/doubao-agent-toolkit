@@ -39,7 +39,7 @@ Python 3.10+ and nothing else. No virtualenv, no `pip install` — the runtime i
 
 Maintainer-only, and only after an explicit decision to publish:
 
-- A version bump touches `CHANGELOG.md`, `mcp_server.py`'s `VERSION`, and the host manifests that carry a version.
+- A version bump touches `CHANGELOG.md` **and** `CHANGELOG.zh-CN.md` (they are a pair — one commit, never just one of them), `mcp_server.py`'s `VERSION`, and the host manifests that carry a version.
 - Tags and GitHub Releases are created by the maintainer, not by CI and not by an agent.
 - **A published release page is never edited.** If something needs correcting afterwards, the correction goes into the Archive note of that version's CHANGELOG entry.
 
@@ -65,4 +65,4 @@ python tests/smoke.py       # 联网
 
 ### 提交与发版
 
-提交信息 `type(scope): 改了什么`；正文说清问题本身，别复述 diff。一个 PR 只做一件事。发版只有维护者能做，而且要先明确决定发布；版本号要同步 `CHANGELOG.md`、`mcp_server.py` 的 `VERSION` 和带版本号的接入清单。**已发布 release 页永不修改**，需要更正就写进对应 CHANGELOG 条目的 Archive note。
+提交信息 `type(scope): 改了什么`；正文说清问题本身，别复述 diff。一个 PR 只做一件事。发版只有维护者能做，而且要先明确决定发布；版本号要同步 `CHANGELOG.md` 与 `CHANGELOG.zh-CN.md`（两份成对，同一提交里一起改，不许只改一份）、`mcp_server.py` 的 `VERSION` 和带版本号的接入清单。**已发布 release 页永不修改**，需要更正就写进对应 CHANGELOG 条目的 Archive note。

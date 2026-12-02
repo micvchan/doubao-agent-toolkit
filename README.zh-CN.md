@@ -167,7 +167,7 @@ python tests/smoke.py
 - [SECURITY.md](SECURITY.md) —— 怎么私下报漏洞，以及这个项目把什么算在范围内。
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) —— 采用 Contributor Covenant 2.1。
 - [Wiki](https://github.com/micvchan/doubao-agent-toolkit/wiki) —— 展开讲的部分：威胁模型、规则目录、MCP 工具说明、各家宿主配置。
-- [CHANGELOG.md](CHANGELOG.md) —— 每个版本改了什么、为什么。
+- [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) —— 每个版本改了什么、为什么（[English](CHANGELOG.md)）。
 
 ## 已知限制
 
