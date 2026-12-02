@@ -42,6 +42,10 @@ A second opinion from fifty-odd engines, obtained without handing them the file.
 - `SKILL.md` gains a `## Memory` section; `docs/hosts{,-zh}.md` now says plainly that Doubao has no memory of its own.
 - Wiki gets `Install` / `Install-zh` pages and sidebar entries.
 
+### Archive note
+
+- **2026-12-02, after the `v0.7.0` release page was published.** Commit `3acc085` added a "Who wrote this" section to both READMEs and rule 5 to `CONTRIBUTING.md`; the release page predates it and is left exactly as published. The correction lives here: this repository is built by a person and an AI agent working together in a chat. The agent writes most of the code, docs, tests, CI config and release notes; the maintainer sets the direction, reads the diff, runs the tests, and decides what ships. The agent is not an author, a maintainer, or a release approver, and commits produced from an agent session carry an `Assisted-by: Doubao (AI agent)` trailer. Responsibility stays human.
+
 ## [0.6.0] - 2026-12-02 
 
 Two things the static rules cannot see by construction: a dependency swapped for a look-alike, and a repository that quietly changed hands.

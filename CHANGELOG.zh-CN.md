@@ -42,6 +42,10 @@
 - `SKILL.md` 加 `## 记忆` 段；`docs/hosts{,-zh}.md` 明说豆包自己不会记住。
 - wiki 增加 `Install` / `Install-zh` 两页与侧栏入口。
 
+### Archive note
+
+- **2026-12-02，`v0.7.0` 的 release 页发布之后。** 提交 `3acc085` 给两份 README 加了「谁写的」一节、给 `CONTRIBUTING.md` 加了第 5 条；release 页在这之前发布，按规矩原样保留，更正写在这里：这个仓库是人和 AI 一起在对话里做出来的。代码、文档、测试、CI 配置、release 说明大部分由 AI Agent 写；维护者定方向、看 diff、跑测试、拍板发版。AI 不署名作者、不当维护者、不批 release，AI 会话产生的提交带 `Assisted-by: Doubao (AI agent)`。责任在人。
+
 ## [0.6.0] - 2026-12-02
 
 静态规则在两件事上是结构性看不见的：依赖被换成一个看起来一样的包，以及仓库悄悄换了主人。
