@@ -31,14 +31,27 @@ It also returns `dependencies`: which manifests changed, which packages appeared
 
 | Tool | Arguments | Notes |
 | --- | --- | --- |
-| `github_download` | `repo`, `asset` \| `path`, `ref`, `sha256`, `ttl_minutes`, `vt` | lands in the sandbox, Mark-of-the-Web set, scanned; a digest mismatch deletes the file and returns `BLOCK` |
+| `github_download` | `repo`, `asset` \| `path`, `ref`, `sha256`, `ttl_minutes`, `max_bytes`, `vt` | lands in the sandbox, Mark-of-the-Web set, scanned; a digest mismatch deletes the file and returns `BLOCK`; over the size cap the call fails with code 3 |
 | `github_inspect_archive` | `item` | manifest listing; no extraction |
-| `github_extract_lazy` | `item` | extracts only inert files, refuses executables |
-| `github_export` | `item`, `dest` | copy out, after a verdict; expired items are refused |
+| `github_extract_lazy` | `item` | extracts only inert files, refuses executables, marks each output with Mark-of-the-Web |
+| `github_export` | `item`, `dest` | copy out, after a verdict; expired items are refused; each copy gets the marker |
 | `github_scan_path` | `target`, `vt` | rescan an already-downloaded item, or any local path |
 | `github_report` | `item`, `write_to`, `markdown_file`, `vt` | one item as a conclusion: source, integrity, AV, findings, expiry, plus pasteable Markdown |
 | `github_sandbox_list` | — | what is in quarantine, how much space, which items expired |
 | `github_sandbox_purge` | `all` \| `item`, `expired` | verified removal, per file; `expired` clears only expired items |
+
+## Bounds on the quarantine
+
+Two limits, because either one alone leaves a way to fill the disk:
+
+| Limit | Default | Set by |
+| --- | --- | --- |
+| Time — when an item stops being exportable | 24 h | `ttl_minutes`, `AGENT_GITHUB_TTL_MIN` |
+| Size — how much the sandbox may hold | 2 GiB | `max_bytes`, `AGENT_GITHUB_MAX_BYTES` |
+
+The size cap evicts in a fixed order: expired items first, then the oldest items that did not pass. A `PASS` item is never evicted and neither is the item currently being written — so a download that cannot fit is refused (error code 3, with `need_bytes`) instead of making room by deleting something the agent was about to hand over. `github_sandbox_list` reports `total_bytes` against `max_bytes`.
+
+`github_extract_lazy` and `github_export` write new files, and new files look local to Windows — Office opens them without Protected View. Both therefore apply the Mark-of-the-Web (`Zone.Identifier`, `ZoneId=3`, `HostUrl` pointing at the original raw URL) and report it as `motw`. It is a hint, not a boundary: NTFS only, lost on a USB stick or network share, and trivially cleared. On a filesystem without alternate data streams the result says `supported: false` and the extraction still succeeds.
 
 ## Client wiring
 

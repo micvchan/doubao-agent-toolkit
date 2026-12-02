@@ -191,7 +191,8 @@ skills/github-safe-fetch/
     ├── mcp_server.py     # stdio MCP server, forwards everything to gh_safe.py
     ├── scanner.py        # static engine + Kaspersky/Defender integration
     ├── deps.py           # dependency-manifest changes inside a diff
-    └── vt.py             # optional VirusTotal hash lookup (no upload path)
+    ├── vt.py             # optional VirusTotal hash lookup (no upload path)
+    └── motw.py           # Mark-of-the-Web on files extract/export write
 scripts/                  # installers for Doubao skill directories
 integrations/             # per-host adapters, one directory per host
 ├── install.py            # fills placeholders, writes files, validates syntax
@@ -215,3 +216,4 @@ Ten hosts are already covered in `integrations/` — install one with `install.p
 ## License
 
 MIT
+

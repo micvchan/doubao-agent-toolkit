@@ -12,17 +12,22 @@
 
 - `fetch`、`scan`、`report` 加 `--vt`（MCP 里是 `github_download` / `github_scan_path` / `github_report` 的 `vt: true`）：拿文件的 SHA-256 去 VirusTotal 查一次，把多引擎结论附进 manifest 和报告。默认关闭。
 - `scripts/vt.py` —— 查询本身。一个接口、一个请求头、没有上传通道：就算调用方要求提交样本，代码里也没有那段逻辑。
+- `--max-bytes`（MCP 里是 `github_download` 的 `max_bytes`）：整个隔离区的体积上限，默认 2 GiB（`AGENT_GITHUB_MAX_BYTES` 可改），`0` = 不限。只靠 TTL 管得住时间，管不住有人循环 `--zip` 把磁盘塞满。
+- `scripts/motw.py` —— 给「往外写」的文件补 Mark-of-the-Web。`extract` 与 `export` 产出的是新文件，而新文件在 Windows 眼里是本地的：Office 不进受保护视图，SmartScreen 也不看。这两个命令现在会给每个产出写 `Zone.Identifier`（`ZoneId=3`，`HostUrl` 填原始链接），并报出打了几个。
 
 ### 设计
 
 - **key 是使用者的。** 从 `VT_API_KEY` / `VIRUSTOTAL_API_KEY` 读，或用 `--vt-key` 临时传。没 key 就不发请求，如实报「没查成」。MCP 服务端故意不设 key 参数：密钥不该出现在可能被客户端记录的调用参数里。
 - **只发哈希。** 把文件提交给 VirusTotal，等于把它公开给社区与其合作方。Agent 经手的东西很多是私有或未发布的构建，上传那一步是泄露，不是体检。
 - **守免费档的规矩。** 500 次/天、4 次/分钟、禁止商业用途、禁止「不贡献新文件的业务流」。这是个人判断的辅助，不是产品功能，所以默认不开。
+- **淘汰顺序是固定的。** 先过期条目，再最旧的未通过条目。`PASS` 永远不会被淘汰，正在写的这一条也不会——装不下就拒绝（exit 3，附 `need_bytes`），而不是删掉 agent 正要交付的东西腾地方。
+- **标记是提示，不是隔离。** 它需要 NTFS，拷到 U 盘或共享就丢，用户也能清掉。文件系统不支持备用数据流时 `motw.supported` 为 `false`，解包照常成功——写不上标记不能把活干废。
 
 ### 变更
 
 - `report` 把查询渲染成一行（`n 报 / m 引擎`、报告链接，或「没见过这个哈希（不等于干净）」），`report --vt` 会重新查一次。
 - `429` 返回 `retry_after_s`，不长时间阻塞；`401` / `403` 报成 key 的问题，不报成扫描失败。
+- `list` 多出 `max_bytes` 与 `over_cap`；`fetch` 超限时返回错误码 3 与 `need_bytes`，并说明要腾多少。
 
 ### 说明
 

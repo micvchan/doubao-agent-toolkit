@@ -37,6 +37,7 @@ title: doubao-agent-toolkit 中文说明
 | `skills/github-safe-fetch/scripts/scanner.py` | 静态规则 + 卡巴斯基 / Defender 集成 |
 | `skills/github-safe-fetch/scripts/deps.py` | 从 diff 里读依赖清单变动（新增、换包、放宽版本、非官方源） |
 | `skills/github-safe-fetch/scripts/vt.py` | 可选的 VirusTotal 哈希查询；没有上传通道 |
+| `skills/github-safe-fetch/scripts/motw.py` | 给 extract/export 的产出补 Mark-of-the-Web；不支持就如实说 |
 | `integrations/` | 各家接入件与安装器 |
 | `tests/offline.py` | 不联网的那一半冒烟；CI 跑的就是它 |
 
@@ -50,3 +51,4 @@ python tests\smoke.py            # 需要能访问 GitHub
 ```
 
 改 `docs/` 再发布到 wiki，不要直接改 wiki 页面——那是生成物。
+

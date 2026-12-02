@@ -186,10 +186,104 @@ def check_vt():
     print("[ok] vt · 无 key 不发请求 / 404 不等于干净 / 只按哈希查 / 解析与计数正确")
 
 
+def check_cap():
+    """隔离区总量上限：解析、淘汰顺序、以及「PASS 与正在写的那条不许删」。"""
+    spec = importlib.util.spec_from_file_location("gh_safe_cap", smoke.CLI)
+    gh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gh)
+
+    assert gh._parse_bytes("500MB") == 500 * 1024 ** 2
+    assert gh._parse_bytes("2G") == 2 * 1024 ** 3
+    assert gh._parse_bytes("1536") == 1536
+    assert gh._parse_bytes("1.5gb") == int(1.5 * 1024 ** 3)
+    assert gh._parse_bytes("0") == 0 and gh._parse_bytes(None) == 0
+    try:
+        gh._parse_bytes("lots")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("乱写的大小必须报错，不能猜成某个数")
+
+    def row(iid, size, verdict="PASS", expired=False, created="2026-12-01"):
+        return {"item_id": iid, "bytes": size, "verdict": verdict,
+                "expired": expired, "created": created}
+
+    # 没超就不动
+    plan = gh._plan_eviction([row("a", 10), row("b", 10)], 100)
+    assert plan["evicted"] == [] and not plan["over"]
+
+    # 过期先走，哪怕它比别的更新
+    plan = gh._plan_eviction([row("fresh", 60, "REVIEW"), row("old", 60, expired=True, created="2026-12-05")], 60)
+    assert plan["evicted"] == ["old"], plan
+
+    # 过期不够，再淘汰最旧的未通过项；PASS 不碰
+    plan = gh._plan_eviction([
+        row("pass1", 50), row("review_old", 50, "REVIEW", created="2026-11-01"),
+        row("review_new", 50, "REVIEW", created="2026-11-09")], 100)
+    assert plan["evicted"] == ["review_old"], "先淘汰最旧的未通过项，且不动 PASS"
+    assert plan["bytes_after"] == 100 and not plan["over"]
+
+    # 只剩 PASS 时不许删：直接报超
+    plan = gh._plan_eviction([row("p1", 80), row("p2", 80)], 100)
+    assert plan["evicted"] == [] and plan["over"] and plan["need_bytes"] == 60, plan
+
+    # 正在写的这条永远不选，哪怕它自己就超了
+    plan = gh._plan_eviction([row("new", 500, "PASS")], 100, keep="new")
+    assert plan["evicted"] == [] and plan["over"], plan
+
+    print("[ok] cap · 解析 / 过期先走 / 未通过次之 / PASS 与 keep 不动 / 超限如实报")
+
+
+def check_motw():
+    """Mark-of-the-Web：Windows 上真写 ADS，别的系统上明确说不支持且不留垃圾文件。"""
+    import tempfile
+    import motw
+
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "note.txt"
+        target.write_text("hello", encoding="utf-8")
+        probe = motw.supported(tmp)
+        if os.name == "nt":
+            assert probe["supported"], probe
+            got = motw.mark(target, "https://github.com/o/r/raw/main/note.txt")
+            assert got["marked"], got
+            body = motw.read(target)
+            assert "ZoneId=3" in body and "HostUrl=https://github.com/o/r/raw/main/note.txt" in body, body
+            # 换行注入不许伪造出第二段字段：URL 里的换行被压平，没有新行出现
+            motw.mark(target, "https://x/\nZoneId=0")
+            body2 = motw.read(target)
+            keys = [ln.split("=", 1)[0] for ln in body2.strip().splitlines()]
+            assert keys == ["[ZoneTransfer]", "ZoneId", "HostUrl", "ReferrerUrl"], body2
+            assert motw.summarize([{"marked": True}, {"marked": True}])["supported"]
+        else:
+            assert not probe["supported"], probe
+            got = motw.mark(target, "https://example.com/x")
+            assert not got["marked"] and "windows" in got["reason"].lower(), got
+            # POSIX 上不许出现叫 "note.txt:Zone.Identifier" 的文件
+            stray = [p.name for p in Path(tmp).iterdir() if ":" in p.name]
+            assert not stray, f"POSIX 上写了别名文件: {stray}"
+            assert motw.summarize([{"marked": False, "reason": "not windows"}])["supported"] is False
+
+        # 两条分支都要被走到：非 Windows 上绝不能退化成「给文件改名加冒号」
+        real = motw._is_windows
+        motw._is_windows = lambda: False
+        try:
+            assert not motw.supported(tmp)["supported"]
+            assert not motw.mark(target, "https://example.com/x")["marked"]
+            stray = [p.name for p in Path(tmp).iterdir() if ":" in p.name]
+            assert not stray, f"回落到 POSIX 时写出了别名文件: {stray}"
+        finally:
+            motw._is_windows = real
+
+    print(f"[ok] motw · {'ADS 真实写入并只留一个 ZoneId' if os.name == 'nt' else '非 Windows 明确不支持且不落别名文件'}")
+
+
 if __name__ == "__main__":
     smoke.check_invariants()
     smoke.check_integrations()
     check_diff_mapping()
     check_deps()
     check_vt()
+    check_cap()
+    check_motw()
     print("offline ok")

@@ -31,14 +31,27 @@ title: MCP 工具
 
 | 工具 | 参数 | 说明 |
 | --- | --- | --- |
-| `github_download` | `repo`、`asset` \| `path`、`ref`、`sha256`、`ttl_minutes`、`vt` | 落到沙箱、打 Mark-of-the-Web、体检；摘要不符则删文件并返回 `BLOCK` |
+| `github_download` | `repo`、`asset` \| `path`、`ref`、`sha256`、`ttl_minutes`、`max_bytes`、`vt` | 落到沙箱、打 Mark-of-the-Web、体检；摘要不符则删文件并返回 `BLOCK`；超总量上限则失败并返回错误码 3 |
 | `github_inspect_archive` | `item` | 出清单，不解包 |
-| `github_extract_lazy` | `item` | 只解惰性文件，拒绝可执行文件 |
-| `github_export` | `item`、`dest` | 判定后拷出；过期条目不导出 |
+| `github_extract_lazy` | `item` | 只解惰性文件，拒绝可执行文件，每个产出都补 Mark-of-the-Web |
+| `github_export` | `item`、`dest` | 判定后拷出；过期条目不导出；每个副本都补标记 |
 | `github_scan_path` | `target`、`vt` | 重扫已下载的东西，或任意本地路径 |
 | `github_report` | `item`、`write_to`、`markdown_file`、`vt` | 把一个条目整理成结论：来源、完整性、杀毒、命中、到期，附可粘贴的 Markdown |
 | `github_sandbox_list` | — | 隔离区里有什么、占多少空间、哪些已过期 |
 | `github_sandbox_purge` | `all` \| `item`、`expired` | 逐文件核对后删除；`expired` 只清过期条目 |
+
+## 隔离区的两道限制
+
+只限一道，都留着一条把磁盘塞满的路：
+
+| 限制 | 默认 | 用什么改 |
+| --- | --- | --- |
+| 时间——条目什么时候不能再导出 | 24 小时 | `ttl_minutes`、`AGENT_GITHUB_TTL_MIN` |
+| 体积——隔离区最多占多少 | 2 GiB | `max_bytes`、`AGENT_GITHUB_MAX_BYTES` |
+
+体积上限的淘汰顺序是固定的：先过期条目，再最旧的未通过条目。**`PASS` 条目永不淘汰，正在写的这一条也不淘汰**——装不下就拒绝这次下载（错误码 3，附 `need_bytes`），而不是删掉 agent 正要交付的东西来腾地方。`github_sandbox_list` 会给出 `total_bytes` 与 `max_bytes` 的对照。
+
+`github_extract_lazy` 与 `github_export` 写的是新文件，而新文件在 Windows 眼里是本地的——Office 会直接打开、不进受保护视图。所以这两个工具会给每个产出补 Mark-of-the-Web（`Zone.Identifier`、`ZoneId=3`、`HostUrl` 指向原始链接），并在返回里报 `motw`。它是提示不是隔离：只在 NTFS 上有效，拷到 U 盘或网络共享就丢，谁都能清。文件系统不支持备用数据流时结果是 `supported: false`，解包照常成功。
 
 ## 客户端接线
 

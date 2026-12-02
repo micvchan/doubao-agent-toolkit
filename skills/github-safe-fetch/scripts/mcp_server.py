@@ -67,6 +67,8 @@ def _build_download(a):
         argv += ["--sha256", str(a["sha256"])]
     if a.get("ttl_minutes") is not None:
         argv += ["--ttl", str(int(a["ttl_minutes"]))]
+    if a.get("max_bytes") is not None:
+        argv += ["--max-bytes", str(a["max_bytes"])]
     if a.get("scan") is False:
         argv.append("--no-av")
     if a.get("vt"):
@@ -209,6 +211,8 @@ TOOLS = [
             "sha256": {"type": "string", "description": "expected digest (64 hex, sha256: prefix ok)"},
             "ttl_minutes": {"type": "integer", "minimum": 0, "default": 1440,
                             "description": "sandbox lifetime in minutes; 0 = never expires"},
+            "max_bytes": {"type": "string",
+                          "description": "sandbox total cap, e.g. 500MB / 2GB / 0 = no cap; evicts expired then failed items"},
             "scan": {"type": "boolean", "default": True,
                      "description": "false = static rules only, skip the antivirus engine"},
             "vt": {"type": "boolean", "default": False,

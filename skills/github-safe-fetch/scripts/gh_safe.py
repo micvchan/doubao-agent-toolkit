@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deps  # noqa: E402
 import ghapi  # noqa: E402
+import motw  # noqa: E402
 import scanner  # noqa: E402
 import vt  # noqa: E402
 
@@ -758,12 +759,23 @@ def cmd_fetch(args):
             manifest["notes"] = list(manifest.get("notes") or []) + [vt_res["summary"]]
     put_manifest(item, manifest)
 
+    cap = max_bytes_for(args)
+    cap_res = enforce_cap(cap, keep=item_id)
+    if cap_res.get("over"):
+        shutil.rmtree(item, ignore_errors=True)
+        out({"ok": False,
+             "error": "隔离区超出总量上限，这条已撤回；没有为它删掉任何人的东西",
+             "cap_bytes": cap, "need_bytes": cap_res.get("need_bytes"),
+             "bytes_before": cap_res.get("bytes_before"),
+             "hint": f"清掉旧的再下（purge --expired / purge --all），或调大 --max-bytes（当前上限 {cap} 字节）"}, 3)
+
     out({"ok": True, "item_id": item_id, "dir": str(item), "file": str(target),
          "verdict": scan["verdict"], "risk_kinds": scan["risk_kinds"],
          "sha256": dl["sha256"], "size": dl["size"],
          "integrity": integrity,
          "av": scan["av"],
          **({"vt": vt_res} if vt_res else {}),
+         **({"sandbox_cap": cap_res} if cap_res.get("enabled") else {}),
          "expires_at": expiry["expires_at"], "expires_in_min": ttl_min or None,
          "findings": [{"rule": f["rule"], "severity": f["severity"], "note": f["note"], "sample": f["sample"]}
                       for r in scan["files"] for f in r["findings"]][:15],
@@ -830,8 +842,12 @@ def cmd_extract(args):
     if dest.exists() and any(dest.iterdir()):
         out({"ok": False, "error": f"解包目录已有内容，请换一个条目或手动清理: {dest}"}, 2)
     guard_write(root, dest)
+    man = get_manifest(item)
+    src_url = (man.get("source") or {}).get("url") or ""
+    dest.mkdir(parents=True, exist_ok=True)
+    probe = motw.supported(dest)
 
-    extracted, skipped = [], []
+    extracted, skipped, marks = [], [], []
     for p in (item / "files").rglob("*"):
         if not p.is_file() or scanner.classify(p.name)["risk"] != "archive":
             continue
@@ -863,15 +879,20 @@ def cmd_extract(args):
                         with zf.open(info) as src, open(target, "wb") as fh:
                             shutil.copyfileobj(src, fh, 1 << 16)
                         extracted.append(rel)
+                        if probe["supported"]:
+                            marks.append(motw.mark(target, src_url))
                         if len(extracted) >= 2000:
                             break
             else:
                 skipped.append({"name": p.name, "why": "非 zip（tar/7z 请手动处理或只读清单）"})
         except Exception as exc:
             skipped.append({"name": p.name, "why": f"解包失败: {exc}"})
+    summary = motw.summarize(marks) if probe["supported"] else {
+        "marked": 0, "unmarked": len(extracted), "supported": False, "reason": probe["reason"]}
     out({"ok": True, "item_id": item.name, "dest": str(dest),
          "extracted_count": len(extracted), "extracted": extracted[:50],
          "skipped_count": len(skipped), "skipped": skipped[:50],
+         "motw": summary,
          "note": "只解出文本/图片/音视频等惰性文件；可执行文件与脚本一律没解出来"})
 
 
@@ -892,7 +913,9 @@ def cmd_export(args):
         out({"ok": False,
              "error": f"条目已过期（{exp['expires_at']}），隔离区里的旧文件不许再落出去；重新 fetch 后导出",
              "expires_at": exp["expires_at"]}, 2)
-    copied, blocked = [], []
+    copied, blocked, marks = [], [], []
+    src_url = (man.get("source") or {}).get("url") or ""
+    probe = motw.supported(dest)
     for p in (item / "files").rglob("*"):
         if not p.is_file():
             continue
@@ -903,10 +926,151 @@ def cmd_export(args):
         tgt = dest / p.name
         shutil.copy2(p, tgt)
         copied.append(str(tgt))
+        if probe["supported"]:
+            marks.append(motw.mark(tgt, src_url))
     if not copied:
         out({"ok": False, "error": "没有可导出的惰性文件（可执行/脚本与未通过体检的内容不许落地）",
              "blocked": blocked}, 2)
-    out({"ok": True, "exported": copied, "blocked": blocked})
+    summary = motw.summarize(marks) if probe["supported"] else {
+        "marked": 0, "unmarked": len(copied), "supported": False, "reason": probe["reason"]}
+    out({"ok": True, "exported": copied, "blocked": blocked, "motw": summary})
+
+
+def _parse_bytes(value) -> int:
+    """`500MB` / `2g` / `1048576` / `0`. 0 = no cap. 1024-based, like disk tools."""
+    if value is None or value == "":
+        return 0
+    if isinstance(value, (int, float)):
+        return max(0, int(value))
+    text = str(value).strip().lower().replace("_", "")
+    mult = 1
+    for suffix, factor in (("kib", 1024), ("mib", 1024 ** 2), ("gib", 1024 ** 3),
+                           ("kb", 1024), ("mb", 1024 ** 2), ("gb", 1024 ** 3),
+                           ("k", 1024), ("m", 1024 ** 2), ("g", 1024 ** 3), ("b", 1)):
+        if text.endswith(suffix):
+            mult = factor
+            text = text[: -len(suffix)].strip()
+            break
+    try:
+        num = float(text)
+    except ValueError:
+        raise ValueError(f"看不懂的大小: {value}（试 500MB / 2GB / 1048576 / 0）")
+    return max(0, int(num * mult))
+
+
+def default_max_bytes() -> int:
+    for name in ("AGENT_GITHUB_MAX_BYTES", "DOUBAO_GITHUB_MAX_BYTES"):
+        raw = os.environ.get(name, "").strip()
+        if raw:
+            try:
+                return _parse_bytes(raw)
+            except ValueError:
+                pass
+    return 2 * 1024 ** 3
+
+
+def max_bytes_for(args) -> int:
+    """--max-bytes wins; otherwise the environment; otherwise 2 GiB. 0 = no cap."""
+    raw = getattr(args, "max_bytes", None)
+    if raw not in (None, ""):
+        try:
+            return _parse_bytes(raw)
+        except ValueError as exc:
+            out({"ok": False, "error": str(exc)}, 2)
+    return default_max_bytes()
+
+
+def _item_bytes(path: Path) -> int:
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+
+
+def sandbox_items(root=None) -> list:
+    root = root or sandbox_root()
+    items_dir = root / "items"
+    rows = []
+    if not items_dir.is_dir():
+        return rows
+    for d in items_dir.iterdir():
+        if not d.is_dir():
+            continue
+        try:
+            m = get_manifest(d)
+        except Exception:
+            m = {}
+        try:
+            exp = expiry_of(m)
+        except Exception:
+            exp = {"expired": False}
+        try:
+            size = _item_bytes(d)
+        except OSError:
+            size = 0
+        rows.append({"item_id": d.name, "path": d, "bytes": size,
+                     "verdict": m.get("verdict"), "created": m.get("created") or "",
+                     "expired": bool(exp.get("expired"))})
+    return rows
+
+
+def _plan_eviction(rows, cap: int, keep=None) -> dict:
+    """What to delete to get under `cap`. Pure: decides, does not delete.
+
+    Order matters. Expired items go first (they are already refused at export),
+    then the oldest items that did not pass. A PASS item is never chosen — it may
+    be the thing the agent is about to hand to the user — and the item being
+    written right now (`keep`) is never chosen.
+    """
+    rows = list(rows or [])
+    total = sum(r["bytes"] for r in rows)
+    plan = {"cap": cap, "bytes_before": total, "bytes_after": total,
+            "evicted": [], "over": False, "need_bytes": 0}
+    if not cap or cap <= 0 or total <= cap:
+        return plan
+
+    ordered = sorted(rows, key=lambda r: (r.get("created") or "", r["item_id"]))
+    expired = [r for r in ordered if r["item_id"] != keep and r["expired"]]
+    failed = [r for r in ordered if r["item_id"] != keep and not r["expired"]
+              and r.get("verdict") != "PASS"]
+    freed = 0
+    for row in expired + failed:
+        if total - freed <= cap:
+            break
+        plan["evicted"].append(row["item_id"])
+        freed += row["bytes"]
+    plan["bytes_after"] = total - freed
+    plan["over"] = plan["bytes_after"] > cap
+    plan["need_bytes"] = max(0, plan["bytes_after"] - cap)
+    return plan
+
+
+def enforce_cap(cap: int, keep=None) -> dict:
+    """Apply the cap at the point a new item has landed. Nothing is evicted when
+    the result would still be over: deleting somebody else's item to make room
+    for a download that then fails is the worst of both."""
+    res = {"enabled": bool(cap and cap > 0), "cap": cap}
+    if not res["enabled"]:
+        res.update({"bytes_before": None, "bytes_after": None, "evicted": [], "over": False})
+        return res
+
+    rows = sandbox_items()
+    plan = _plan_eviction(rows, cap, keep=keep)
+    res.update({"bytes_before": plan["bytes_before"], "bytes_after": plan["bytes_after"],
+                "over": plan["over"], "need_bytes": plan["need_bytes"], "evicted": [],
+                "failed": []})
+    if plan["over"]:
+        # Nothing was evicted, so the shortfall is against what is on disk now —
+        # not against the hypothetical post-eviction size.
+        res["need_bytes"] = max(0, plan["bytes_before"] - cap)
+        return res
+
+    by_id = {r["item_id"]: r for r in rows}
+    for iid in plan["evicted"]:
+        d = by_id[iid]["path"]
+        try:
+            shutil.rmtree(d)
+            (res["evicted"] if not d.exists() else res["failed"]).append(iid)
+        except OSError:
+            res["failed"].append(iid)
+    return res
 
 
 def cmd_list(_args):
@@ -931,8 +1095,10 @@ def cmd_list(_args):
         if len(rows) >= 50:
             break
     total = sum((d.stat().st_size for d in (root / "items").rglob("*") if d.is_file()), 0)
+    cap = default_max_bytes()
     out({"ok": True, "sandbox_root": str(root), "items": rows,
          "expired_count": expired_count, "total_bytes": total,
+         "max_bytes": cap, "over_cap": bool(cap and total > cap),
          "note": "expired=true 的条目已经过期：scan 仍可用，export 会被拒绝；用 purge --expired 清掉"})
 
 
@@ -1190,6 +1356,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sha256", default=None,
                    help="钉死内容摘要（64 位 hex，可带 sha256:）；不符直接 BLOCK")
     s.add_argument("--no-av", "--no-defender", dest="no_av", action="store_true", help="跳过杀毒引擎，只做静态体检")
+    s.add_argument("--max-bytes", default=None,
+                   help=f"隔离区总量上限，如 500MB / 2GB / 0=不限（默认 {default_max_bytes()}，可用 AGENT_GITHUB_MAX_BYTES 改）")
     _add_vt_flags(s)
     s.set_defaults(func=cmd_fetch)
 

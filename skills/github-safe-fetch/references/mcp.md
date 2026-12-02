@@ -44,7 +44,9 @@ MCP 层**不实现任何安全逻辑**。15 个工具全部以子进程方式转
 
 `github_read_diff` 也属于只读那一档：它只取 GitHub 的 diff 文本，在内存里对**新增行**跑一遍下载体检用的同一套规则（`curl \| sh`、`Add-MpPreference`、`schtasks` 等），返回 `verdict` 与命中行号。用来回答「这次更新安不安全」，而不是「这个文件有没有毒」。
 
-`github_download` 另有两个参数：`sha256` 钉死期望摘要（不符即 `BLOCK`，文件被删，不做体检），`ttl_minutes` 设隔离区保留时长（默认 1440，`0` = 不过期）。`github_read_diff` 的 `require_signature` 把「提交未验签」从备注变成闸门：存在未验签提交时判定至少 `REVIEW`；`strict_deps` 同理，把「依赖换名 / 非官方源」变成闸门。
+`github_download` 另有两个参数：`sha256` 钉死期望摘要（不符即 `BLOCK`，文件被删，不做体检），`ttl_minutes` 设隔离区保留时长（默认 1440，`0` = 不过期）。`max_bytes` 设隔离区总量上限（`500MB` / `2GB` / `0` = 不限，默认 2 GiB）：超限先淘汰过期条目、再淘汰最旧的未通过条目，`PASS` 与本次新下载的条目不动；清完仍超就撤回本次下载并返回错误码 3。`github_read_diff` 的 `require_signature` 把「提交未验签」从备注变成闸门：存在未验签提交时判定至少 `REVIEW`；`strict_deps` 同理，把「依赖换名 / 非官方源」变成闸门。
+
+`github_extract_lazy` 与 `github_export` 会给写出的每个文件补 Mark-of-the-Web；返回里的 `motw` 说明打了几个、有没有打上（`supported: false` 表示该文件系统没有备用数据流，解包仍然成功）。
 
 `vt: true`（`github_download` / `github_scan_path` / `github_report`）会额外查一次 VirusTotal，**只发 sha256，不上传文件**。默认关，key 由使用者自备：服务端只读环境变量 `VT_API_KEY`（或 `VIRUSTOTAL_API_KEY`），**故意不提供 key 参数**——密钥不该出现在可能被记录的调用参数里。查不到（`found: false`）只表示没人报过这个哈希，判定不受影响。
 

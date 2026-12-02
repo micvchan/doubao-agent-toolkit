@@ -12,17 +12,22 @@ A second opinion from fifty-odd engines, obtained without handing them the file.
 
 - `--vt` on `fetch`, `scan` and `report` (`vt: true` on `github_download`, `github_scan_path`, `github_report`): looks the file's SHA-256 up on VirusTotal and attaches the multi-engine result to the manifest and the report. Off by default.
 - `scripts/vt.py` — the lookup. One endpoint, one header, no upload path: the module cannot submit a sample even if a caller asks, because the code to do it does not exist.
+- `--max-bytes` (`max_bytes` on `github_download`): a size ceiling for the whole quarantine, 2 GiB by default (`AGENT_GITHUB_MAX_BYTES`), `0` for no limit. TTL alone only bounded time, so a loop of `--zip` downloads could still fill the disk.
+- `scripts/motw.py` — Mark-of-the-Web for files written on the way out. `extract` and `export` produce fresh files, and a fresh file looks local to Windows: Office opens it without Protected View and SmartScreen never looks. Both commands now write `Zone.Identifier` (`ZoneId=3`, `HostUrl` = the original URL) and report how many files got it.
 
 ### Design
 
 - **The key is the user's.** Read from `VT_API_KEY` / `VIRUSTOTAL_API_KEY`, or `--vt-key` for one-off use. No key means no request and an honest "could not look". The MCP server deliberately has no key parameter: a secret does not belong in tool arguments a client may log.
 - **Hash only.** Submitting a file to VirusTotal publishes it to the community and its partners. Many files an agent touches are private or unreleased builds, so uploading would be disclosure, not scanning.
 - **Free-tier terms respected.** 500 requests/day, 4/minute, no commercial use, no "workflows that do not contribute new files". This is a personal-judgement aid, not a product feature, which is why it ships off.
+- **The cap evicts in one order.** Expired items first, then the oldest items that did not pass. A `PASS` item is never evicted, and neither is the item being written — so an oversized download is refused (exit 3, with `need_bytes`) instead of making room by deleting data the agent was about to hand over.
+- **The marker is a hint, not a boundary.** It needs NTFS, it is lost when copied to a USB stick or a share, and a user can clear it. Where the filesystem has no alternate data streams, `motw.supported` is `false` and the extraction still succeeds — a marker that cannot be written must not break the work.
 
 ### Changed
 
 - `report` renders the lookup as one line (`n 报 / m 引擎`, the permalink, or "没见过这个哈希（不等于干净）"), and `report --vt` refreshes it.
 - A `429` returns `retry_after_s` instead of blocking; `401` / `403` are reported as key problems rather than as scan failures.
+- `list` now reports `max_bytes` and `over_cap`; an oversized `fetch` exits 3 with `need_bytes` saying how much has to be freed.
 
 ### Notes
 

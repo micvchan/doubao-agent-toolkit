@@ -50,6 +50,7 @@ python "$S" fetch owner/repo --asset <附件名>        # 下 release 附件（�
 python "$S" fetch owner/repo --asset <附件名> --sha256 <64位hex>  # 钉死摘要，不符即 BLOCK
 python "$S" fetch owner/repo --zip                   # 下整包源码（默认 HEAD）
 python "$S" fetch owner/repo --zip --ttl 30          # 只保留 30 分钟；0 = 不过期
+python "$S" fetch owner/repo --zip --max-bytes 500MB  # 隔离区总量上限（默认 2GB，0 = 不限）
 python "$S" inspect <条目>                # 压缩包清单体检，不解包
 python "$S" extract <条目>                # 只解出文本/图片/音视频，可执行与脚本一律不解
 python "$S" export <条目> <目录>          # 把 PASS 的惰性文件复制出沙箱（过期条目会被拒）
@@ -67,6 +68,10 @@ python "$S" purge --expired               # 只清过期的条目
 **完整性与寿命**：`fetch` 会带上 `integrity`（`actual` / `expected` / `source` / `match`）与 `expires_at`。`expected` 来自两处——用户钉死的 `--sha256`，或 GitHub 给该 release 附件报的 `digest`；两者都没有时 `source` 是 `none`，那就只有下载时自己算的值，不能对外说「校验过来源」。摘要不符时文件会被**删掉**并按 `BLOCK` / `risk_kinds: ["digest-mismatch"]` 记录，不做体检——拿到的不是声明的那份东西，后续命中都没有意义。
 
 隔离区默认保留 24 小时（`AGENT_GITHUB_TTL_MIN` 可改，单位分钟）。过期条目 `scan` 仍可跑，但 `export` 会被拒：旧字节不该在沙箱里躺着然后某天被复制出去。要留就重新 `fetch`。
+
+**总量上限**：除了时间，隔离区还有体积上限 `--max-bytes`（默认 2 GiB，`AGENT_GITHUB_MAX_BYTES` 可改，`0` = 不限）。超了先清过期条目，再清最旧的**非 PASS** 条目；**PASS 的条目和正在写的这一条永不淘汰**。如果清完还装不下，这次下载被撤回、返回 exit 3 与 `need_bytes`（还差多少），而不是删掉别人的东西腾地方。`sandbox_cap` 里有 `evicted` 清单，回复时要说明删了什么。
+
+`extract` / `export` 写出的每个文件都会补 Mark-of-the-Web（`Zone.Identifier`，`ZoneId=3`，`HostUrl` 填原始链接），否则新文件在 Office/SmartScreen 眼里就是本地产的可信文件。这不是隔离，只是提示：只在 NTFS 上有效，拷到 U 盘/网络共享就没了。文件系统不支持时输出 `motw: {"supported": false, "reason": …}`，解包照常进行——不能因为写不上标记就失败。
 
 `diff` 还会返回 `signatures`：`verified` / `unverified` / `unknown` 计数与每个提交的 `reason`。签名只说明「这个提交确实由那把钥匙签的」，**不说明代码安全**；未签名也不等于恶意。要当闸门用就加 `--require-signature`，此时存在未验签提交会把判定至少提到 `REVIEW`。
 
