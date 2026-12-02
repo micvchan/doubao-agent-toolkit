@@ -1,0 +1,25 @@
+# Verdicts
+
+[简体中文](Verdicts.zh-CN)
+
+Every download, every `inspect`, and every `diff` ends in one of three words. They answer "what did I see", not "is this safe".
+
+| Verdict | Triggered when | What you may do |
+| --- | --- | --- |
+| `PASS` | inert data (text / image / media / document), no critical or high finding, AV clean or unavailable-but-reported | read it, export it |
+| `REVIEW` | executable, script, archive, or unknown binary; medium findings; a `diff` that touched a script or executable; a file whose patch could not be fetched | explain the risk to the user, let them decide, run only inside a disposable VM |
+| `BLOCK` | critical or high findings (download-and-execute, AV tampering, persistence, credential theft, ransomware markers, zip-slip), or AV detected something, or the file vanished during the scan | stop, report the rule and the line |
+
+## The two mistakes people make with `PASS`
+
+**`PASS` is not "trusted".** It means the static rules found nothing and the engine said nothing. A signed, clean, and still malicious binary passes. A novel unpacker described in prose passes. A `PASS` is evidence, and its strength is "nothing known fired".
+
+**`PASS` on a `diff` is even narrower.** `diff` scans only added lines, and only the patch it managed to fetch. It says: *this change did not add code matching the download-and-execute / AV-tampering / persistence / credential-theft patterns*. It does not say the repository is clean — the backdoor may have been committed last year. That distinction is written into the response's `notes`, not just the docs.
+
+## Why removed lines are ignored
+
+A deletion cannot execute. Judging removed lines would produce false alarms on every cleanup commit — a security PR that removes `curl … | bash` would be flagged for removing it. The numbered lines in a finding are therefore added-line numbers in the new file, so you can open the file and land on the line.
+
+## When `patch_missing` appears
+
+Binary files, generated files, and diffs beyond the character budget have no patch to scan. The response lists them under `patch_missing` and the overall verdict drops to `REVIEW` — "I could not look" must never read like "I looked and it was fine".

@@ -1,0 +1,53 @@
+# MCP tools
+
+[简体中文](MCP-tools.zh-CN)
+
+14 tools, stdio JSON-RPC, standard library only — no `pip install mcp`. Every tool forwards to `gh_safe.py` as a subprocess, so the safety boundary stays in one file and a second entry point cannot drift.
+
+Returns: `content[0].text` is always JSON. `{"ok": false, …}` becomes `isError: true`, which most clients show as a failed call rather than as data — deliberate, so a refusal is not mistaken for a result.
+
+## Read-only (touches nothing on disk)
+
+| Tool | Arguments | Returns |
+| --- | --- | --- |
+| `github_doctor` | — | transport, token source, remaining quota, AV engine |
+| `github_search_repos` | `query`, `limit` | repositories |
+| `github_repo_info` | `repo`, `readme` | metadata, optional README |
+| `github_list_tree` | `repo`, `path`, `ref` | directory listing |
+| `github_read_file` | `repo`, `path`, `ref` | file text |
+| `github_read_diff` | `pr` \| `commit` \| `compare` | changed files, added-line findings with line numbers, verdict |
+| `github_list_releases` | `repo` | releases with asset sizes and URLs |
+
+`github_read_diff` takes exactly one of `pr`, `commit` (SHA or `latest`), `compare` (`A...B`). Body text is not scanned: the finding is about code that would run, and a changelog is prose.
+
+## Quarantine only (writes inside the sandbox)
+
+| Tool | Arguments | Notes |
+| --- | --- | --- |
+| `github_download` | `repo`, `asset` \| `path`, `ref` | lands in the sandbox, Mark-of-the-Web set, scanned |
+| `github_inspect_archive` | `item` | manifest listing; no extraction |
+| `github_extract_lazy` | `item` | extracts only inert files, refuses executables |
+| `github_export` | `item`, `dest` | copy out, after a verdict |
+| `github_scan_path` | `path` | rescan an already-downloaded item |
+| `github_sandbox_list` | — | what is in quarantine, how much space |
+| `github_sandbox_purge` | `all` \| `item` | verified removal, per file |
+
+## Client wiring
+
+Any MCP client that can spawn a stdio server:
+
+```json
+{
+  "mcpServers": {
+    "github-safe-fetch": {
+      "command": "C:/path/to/python/python.exe",
+      "args": ["C:/path/to/skills/github-safe-fetch/scripts/mcp_server.py"],
+      "env": { "GH_TOKEN": "…" }
+    }
+  }
+}
+```
+
+Paths with spaces must be written with forward slashes (or escaped) — JSON and TOML both choke on a bare Windows path. Without `GH_TOKEN` the server still works on anonymous quota: 60 requests an hour, which search-heavy sessions exhaust quickly.
+
+Per-host specifics — Claude Code, Codex, Gemini CLI, Cursor, Windsurf, Cline, Continue, VS Code/Copilot, Claude Desktop, Cherry Studio, Doubao — are in the [Hosts](Hosts) page and in `integrations/`.

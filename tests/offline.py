@@ -12,6 +12,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Windows 的 CI 控制台默认是 cp1252，直接 print 中文会 UnicodeEncodeError。
+# 本地 PowerShell 已经是 UTF-8，这里改一次对两边都没坏处。
+for stream in (sys.stdout, sys.stderr):
+    try:
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "skills" / "github-safe-fetch" / "scripts"))
 

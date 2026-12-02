@@ -195,6 +195,8 @@ integrations/             # 十一个宿主的接入件，一个宿主一个目�
 ├── codex/  gemini-cli/  cursor/  windsurf/  cline/  continue/
 ├── copilot-vscode/  claude-desktop/  cherry-studio/  doubao/
 tests/smoke.py            # 不变量 + CLI + MCP 往返 + 接入件
+tests/offline.py          # 不联网的那一半；CI 跑的就是它
+wiki/                     # 双语 wiki 源文件，发布到仓库 wiki
 ```
 
 ## 移植到其他 Agent

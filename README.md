@@ -195,6 +195,8 @@ integrations/             # per-host adapters, one directory per host
 ├── codex/  gemini-cli/  cursor/  windsurf/  cline/  continue/
 ├── copilot-vscode/  claude-desktop/  cherry-studio/  doubao/
 tests/smoke.py            # invariants + CLI + MCP round trip + integrations
+tests/offline.py          # network-free half; this is what CI runs
+wiki/                     # bilingual wiki sources, published to the repo wiki
 ```
 
 ## Porting to another agent

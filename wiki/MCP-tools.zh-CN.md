@@ -1,0 +1,53 @@
+# MCP 工具
+
+[English](MCP-tools)
+
+14 个工具，stdio JSON-RPC，只用标准库——不需要 `pip install mcp`。每个工具都以子进程方式转发给 `gh_safe.py`，所以安全边界仍只在一个文件里，第二个入口没法漂移。
+
+返回约定：`content[0].text` 永远是 JSON。`{"ok": false, …}` 会变成 `isError: true`，多数客户端会把它显示成调用失败而不是数据——这是故意的，免得「拒绝」被当成「结果」。
+
+## 只读（不在磁盘上留东西）
+
+| 工具 | 参数 | 返回 |
+| --- | --- | --- |
+| `github_doctor` | — | 传输方式、令牌来源、剩余配额、杀软引擎 |
+| `github_search_repos` | `query`、`limit` | 仓库列表 |
+| `github_repo_info` | `repo`、`readme` | 元信息，可选 README |
+| `github_list_tree` | `repo`、`path`、`ref` | 目录列表 |
+| `github_read_file` | `repo`、`path`、`ref` | 文件文本 |
+| `github_read_diff` | `pr` \| `commit` \| `compare` | 改动文件、新增行命中（带行号）、判定 |
+| `github_list_releases` | `repo` | release 与附件大小、地址 |
+
+`github_read_diff` 三个参数只能给一个：`pr`、`commit`（SHA 或 `latest`）、`compare`（`A...B`）。PR 正文不扫：判定关心的是会跑的代码，changelog 是散文。
+
+## 只进隔离区（在沙箱里写）
+
+| 工具 | 参数 | 说明 |
+| --- | --- | --- |
+| `github_download` | `repo`、`asset` \| `path`、`ref` | 落到沙箱、打 Mark-of-the-Web、体检 |
+| `github_inspect_archive` | `item` | 出清单，不解包 |
+| `github_extract_lazy` | `item` | 只解惰性文件，拒绝可执行文件 |
+| `github_export` | `item`、`dest` | 判定后拷出 |
+| `github_scan_path` | `path` | 重扫已下载的东西 |
+| `github_sandbox_list` | — | 隔离区里有什么、占多少空间 |
+| `github_sandbox_purge` | `all` \| `item` | 逐文件核对后删除 |
+
+## 客户端接线
+
+任何能起 stdio 服务器的 MCP 客户端：
+
+```json
+{
+  "mcpServers": {
+    "github-safe-fetch": {
+      "command": "C:/path/to/python/python.exe",
+      "args": ["C:/path/to/skills/github-safe-fetch/scripts/mcp_server.py"],
+      "env": { "GH_TOKEN": "…" }
+    }
+  }
+}
+```
+
+带空格的路径要写成正斜杠（或转义）——JSON 和 TOML 都吃不下裸的 Windows 路径。不给 `GH_TOKEN` 也能跑，只是走匿名配额：每小时 60 次，搜索多的会话很快就用完。
+
+各家宿主的具体写法——Claude Code、Codex、Gemini CLI、Cursor、Windsurf、Cline、Continue、VS Code/Copilot、Claude Desktop、Cherry Studio、豆包——见 [宿主接入](Hosts.zh-CN) 与仓库里的 `integrations/`。

@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Windows runner 的默认代码页是 cp1252，输出里有中文，写死 UTF-8 更稳。
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
 jobs:
   offline:
     name: offline
