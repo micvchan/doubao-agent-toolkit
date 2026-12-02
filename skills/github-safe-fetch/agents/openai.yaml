@@ -1,0 +1,7 @@
+interface:
+  display_name: "开源仓库安全取用"
+  short_description: "查 GitHub、下载到隔离区、先体检再用"
+  default_prompt: "使用 $github-safe-fetch 帮我把这个 GitHub 仓库安全地取下来看看"
+
+policy:
+  allow_implicit_invocation: true
