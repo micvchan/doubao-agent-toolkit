@@ -1,6 +1,6 @@
 {
   "name": "github-safe-fetch",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "只读浏览 GitHub、下载强制进隔离区并体检，绝不在本机执行下载内容",
   "contextFileName": "GEMINI.md",
   "mcpServers": {
