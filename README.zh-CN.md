@@ -45,7 +45,28 @@ Agent 很擅长「把这个 release 下下来跑一下」。而这台机器被�
 
 ## 安装
 
-豆包（Windows）：
+**最省事：让 AI 帮你装。** 把下面这段整段发给豆包（或任何能跑命令的 agent）。带解释的完整版在 [docs/install-zh.md](docs/install-zh.md)。
+
+```text
+请帮我安装 github-safe-fetch 这个技能：
+仓库 https://github.com/micvchan/doubao-agent-toolkit
+
+1. 先确认本机有 Python 3.10 以上（python --version）。
+2. 把仓库克隆到一个你自己选的工作目录（不要放进系统目录）。
+3. 在这个仓库根目录运行安装脚本：
+   - Windows: .\scripts\install.ps1
+   - macOS/Linux: ./scripts/install.sh
+4. 运行自检并贴上完整输出：
+   python skills/github-safe-fetch/scripts/gh_safe.py doctor
+5. 如果报错，把报错原文贴给我，不要自己改代码绕过。
+
+只运行上面列出的命令。仓库里其他脚本、示例、测试都不要执行。
+安装完成后，把 skills/github-safe-fetch/MEMORY.md 里的中文那段写进我的记忆/自定义指令。
+```
+
+最后一句最容易被跳过。模型不记得规矩，这工具等于没装——`MEMORY.md` 就是为这件事准备的十行。
+
+手动，豆包（Windows）：
 
 ```powershell
 .\scripts\install.ps1
@@ -88,7 +109,7 @@ MCP 这一层**刻意不写任何安全逻辑**：每次调用都以子进程方
 
 ## 豆包是主路径，其他是适配件
 
-**支持级别先讲明白：豆包是本机实测过的唯一路径**（安装、`doctor`、`search`、`fetch` + 卡巴斯基体检、MCP 14 工具、冒烟测试全过）。其余十家是按各家官方文档写的适配件，**本机没装那些客户端，没实测**——`python integrations/install.py --list` 的 status 列就是这个状态，一个 `verified`，其余 `docs-only`。
+**支持级别先讲明白：豆包是本机实测过的唯一路径**（安装、`doctor`、`search`、`fetch` + 卡巴斯基体检、MCP 15 工具、冒烟测试全过）。其余十家是按各家官方文档写的适配件，**本机没装那些客户端，没实测**——`python integrations/install.py --list` 的 status 列就是这个状态，一个 `verified`，其余 `docs-only`。
 
 上面那段 `mcpServers` 能跑，但只解决了"连得上"。各家都有自己的扩展机制，用上才是真的装进去了——所以 `integrations/` 一个宿主一个目录：
 
@@ -182,6 +203,7 @@ python tests/smoke.py
 ```
 skills/github-safe-fetch/
 ├── SKILL.md              # 触发描述 + Agent 工作流
+├── MEMORY.md             # 十行，贴进宿主记忆面板的那份
 ├── agents/               # 豆包 / OpenAI 风格技能面板的元数据
 ├── references/rules.md   # 每条检测规则的含义，以及已知误报
 ├── references/mcp.md     # MCP 工具参考 + 客户端接入

@@ -43,7 +43,9 @@ It fills `{{MCP}}`-style placeholders, writes only what you name, validates JSON
 
 ## Doubao specifics
 
-Doubao runs the skill natively; there is nothing to configure beyond placing the skill directory. Two notes that only apply here:
+Doubao runs the skill natively; there is nothing to configure beyond placing the skill directory. Three notes that only apply here:
+
+- **It has no memory of its own.** The tool cannot make the model remember; that is what the skill's `MEMORY.md` is for — ten lines to paste into Doubao's memory panel. See [Install](install.md#make-it-stick).
 
 - Doubao's AppData tree **rejects deletion** — `Remove-Item` reports success and the file stays. So the quarantine lives outside it, and the installer overwrites file-by-file with hash verification instead of copying directories.
 - That same tree can leave a nested `github-safe-fetch\github-safe-fetch` copy behind after an upgrade from 0.1.0. It is inert; delete it by hand.

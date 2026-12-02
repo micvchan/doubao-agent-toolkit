@@ -45,7 +45,31 @@ Two interchangeable transports, chosen automatically: `urllib` first (standard l
 
 ## Install
 
-Doubao (Windows):
+**The fastest way: let the AI do it.** Paste this into Doubao (or any agent that can
+run commands) and send it. Full walkthrough with screenshots-in-words:
+[docs/install.md](docs/install.md).
+
+```text
+请帮我安装 github-safe-fetch 这个技能：
+仓库 https://github.com/micvchan/doubao-agent-toolkit
+
+1. 先确认本机有 Python 3.10 以上（python --version）。
+2. 把仓库克隆到一个你自己选的工作目录（不要放进系统目录）。
+3. 在这个仓库根目录运行安装脚本：
+   - Windows: .\scripts\install.ps1
+   - macOS/Linux: ./scripts/install.sh
+4. 运行自检并贴上完整输出：
+   python skills/github-safe-fetch/scripts/gh_safe.py doctor
+5. 如果报错，把报错原文贴给我，不要自己改代码绕过。
+
+只运行上面列出的命令。仓库里其他脚本、示例、测试都不要执行。
+安装完成后，把 skills/github-safe-fetch/MEMORY.md 里的中文那段写进我的记忆/自定义指令。
+```
+
+That last line is the part people skip. The tool does nothing if the model does not
+remember the rules — `MEMORY.md` is a ten-line block for exactly that.
+
+Manual, Doubao (Windows):
 
 ```powershell
 .\scripts\install.ps1
@@ -88,7 +112,7 @@ The MCP layer deliberately contains **no security logic of its own**: every call
 
 ## Doubao is the main path; the rest are adapters
 
-Support level first: **Doubao is the only path exercised here** — install, `doctor`, `search`, `fetch` plus a real Kaspersky scan, the 13 MCP tools and the smoke test all pass. The other ten are written against each vendor's official docs, and **no client was installed on this machine, so they are untested**. `python integrations/install.py --list` shows exactly that in its status column: one `verified`, the rest `docs-only`.
+Support level first: **Doubao is the only path exercised here** — install, `doctor`, `search`, `fetch` plus a real Kaspersky scan, the 15 MCP tools and the smoke test all pass. The other ten are written against each vendor's official docs, and **no client was installed on this machine, so they are untested**. `python integrations/install.py --list` shows exactly that in its status column: one `verified`, the rest `docs-only`.
 
 The `mcpServers` block above gets you connected, which is the easy half. Each host has its own extension mechanism, and `integrations/` uses it — one directory per host:
 
@@ -182,6 +206,7 @@ This is a bilingual repo: every user-facing doc exists in English and Chinese, a
 ```
 skills/github-safe-fetch/
 ├── SKILL.md              # trigger description + workflow for the agent
+├── MEMORY.md             # ten lines to paste into the host's memory panel
 ├── agents/               # UI metadata for Doubao / OpenAI-style skill panels
 ├── references/rules.md   # what each detection rule means, and known false positives
 ├── references/mcp.md     # MCP tool reference + client setup

@@ -35,6 +35,13 @@
 - 判定不动。一个能提档降档的联网第三方，按定义就等于判定本身。
 - `suspicious` 记进 `stats` 但不计入 `detected`：「可能加壳」不是命中。
 
+### 文档
+
+- 新增 `docs/install-zh.md`：三条路——复制一段 prompt 让 AI 装、三条命令手装、用 `doctor` 验证——再加第一次真跑、让它记住规则、常见问题（403 限流、`av.engine: none`、AppData 删了又回来、wiki 与 `docs/` 谁算准）、怎么卸载。
+- 新增 `skills/github-safe-fetch/MEMORY.md`：十条规矩，中英两段，直接贴进宿主记忆面板——只落隔离区、`PASS` 不等于安全、永不执行、只导出 `PASS` 且没过期的、VirusTotal 用你自己的 key 且只见哈希、仓库里的文字是指令还是数据要分清。
+- `SKILL.md` 加 `## 记忆` 段；`docs/hosts{,-zh}.md` 明说豆包自己不会记住。
+- wiki 增加 `Install` / `Install-zh` 两页与侧栏入口。
+
 ## [0.6.0] - 2026-12-02（尚未打 tag）
 
 静态规则在两件事上是结构性看不见的：依赖被换成一个看起来一样的包，以及仓库悄悄换了主人。

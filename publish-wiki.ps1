@@ -27,6 +27,8 @@ $wikiUrl = "https://github.com/$repo.wiki.git"
 $map = [ordered]@{
     'index.md'              = 'Home.md'
     'index-zh.md'           = 'Home-zh.md'
+    'install.md'            = 'Install.md'
+    'install-zh.md'         = 'Install-zh.md'
     'safety-model.md'       = 'Safety-Model.md'
     'safety-model-zh.md'    = 'Safety-Model-zh.md'
     'verdicts.md'           = 'Verdicts.md'
@@ -82,6 +84,7 @@ function ConvertTo-WikiText([string]$path) {
 function New-Sidebar {
     $en = @(
         @('index.md',           'Overview'),
+        @('install.md',         'Install')
         @('safety-model.md',    'Safety model'),
         @('verdicts.md',        'Verdicts'),
         @('virustotal.md',      'VirusTotal (optional)'),
@@ -92,6 +95,7 @@ function New-Sidebar {
     )
     $zh = @(
         @('index-zh.md',           '总览'),
+        @('install-zh.md',         '安装')
         @('safety-model-zh.md',    '安全模型'),
         @('verdicts-zh.md',        '判定口径'),
         @('virustotal-zh.md',      'VirusTotal（可选）'),
@@ -190,3 +194,4 @@ try {
 } finally {
     Pop-Location
 }
+
