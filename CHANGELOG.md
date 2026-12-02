@@ -20,6 +20,11 @@
 - 每个子命令都接受 `--api auto|rest|gh`，也可用 `GF_API` 环境变量。
 - `AGENT_GITHUB_SANDBOX` 作为隔离区变量的中性名，`DOUBAO_GITHUB_SANDBOX` 保持兼容。
 
+### 修复
+
+- `install.ps1 -Force` 在目标已存在时会嵌套复制成 `github-safe-fetch\github-safe-fetch`（0.1.0 的 bug，等于重装从没真正升级过）。改为逐文件覆盖，写完逐个核对哈希，写不进去就报错退出，不再打印「已安装」骗人。
+- 安装时如果发现 0.1.0 留下的嵌套副本会给出提示——那棵树拦截删除，只能手动清。
+
 ### 安全
 
 - API 只接受以 `/` 开头的路径，传完整 URL 一律拒绝，防远端内容诱导工具去请求别的地址。

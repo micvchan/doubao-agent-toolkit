@@ -55,6 +55,8 @@ Doubao (Linux / macOS):
 
 Any other agent: copy `skills/github-safe-fetch/` into that agent's skill directory, or skip packaging entirely and register the MCP server below.
 
+Re-running the PowerShell installer with `-Force` overwrites files one by one and verifies every hash afterwards. It never deletes: the Doubao AppData tree reports success on deletion while keeping the file, so a delete-then-copy upgrade would silently do nothing.
+
 ## Use it from any MCP client
 
 `skills/github-safe-fetch/scripts/mcp_server.py` is a stdio MCP server, standard library only — no `pip install mcp`, no separate service, no listening port. It exposes 13 tools (search, repo info, tree, read, releases, download, inspect, extract, export, rescan, list, purge, doctor).
@@ -123,6 +125,7 @@ Checks three things: the source contains no execution channel at all (`shell=Tru
 - Home-edition Kaspersky does not accept `/A:` on `avp.com`; the scan uses "ask after scan", so the report's `Total detected` stays 0 and the parser reads per-hit lines instead.
 - Kaspersky self-defence or password protection makes `avp.com` refuse to run; the skill then reports `av.status = unavailable` rather than pretending the file is clean.
 - Doubao's own AppData tree rejects file deletion, so the quarantine lives outside it and `purge` verifies every removal instead of claiming success.
+- The same tree makes installers overwrite-only. If you upgraded over 0.1.0, a nested `github-safe-fetch\github-safe-fetch` copy may be left behind; it is inert, and you have to delete it by hand.
 - Anonymous GitHub access is limited to 60 requests/hour; search-heavy sessions should set `GH_TOKEN`.
 
 ## Layout

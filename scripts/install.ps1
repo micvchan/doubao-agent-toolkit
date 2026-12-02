@@ -29,12 +29,42 @@ if ((Test-Path -LiteralPath $target) -and -not $Force) {
     exit 1
 }
 
-# Merge instead of delete-then-copy: some hosts (including Doubao's own AppData
-# tree) block deletions, and a failed delete should not abort the install.
+# 逐文件覆盖，而不是整目录复制。两个原因：
+#   1. 目标已存在时 Copy-Item -Recurse 会嵌套成 github-safe-fetch\github-safe-fetch
+#   2. 豆包的 AppData 树会拦截删除（删除返回成功但文件还在），所以「先删后拷」在这棵树里必然失效
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
-Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
+New-Item -ItemType Directory -Force -Path $target | Out-Null
 
-Write-Host "Installed: $target"
+$files = @(Get-ChildItem -LiteralPath $source -Recurse -File)
+foreach ($f in $files) {
+    $rel = $f.FullName.Substring($source.Length).TrimStart("\")
+    $dst = Join-Path $target $rel
+    $dir = Split-Path -Parent $dst
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    [IO.File]::Copy($f.FullName, $dst, $true)
+}
+
+# 写完必须逐个核对：这棵树被系统策略保护，写入失败有时不报错
+$bad = @()
+foreach ($f in $files) {
+    $rel = $f.FullName.Substring($source.Length).TrimStart("\")
+    $dst = Join-Path $target $rel
+    if (-not (Test-Path -LiteralPath $dst)) { $bad += $rel; continue }
+    if ((Get-FileHash -LiteralPath $dst).Hash -ne (Get-FileHash -LiteralPath $f.FullName).Hash) { $bad += $rel }
+}
+if ($bad.Count -gt 0) {
+    Write-Warning "以下 $($bad.Count) 个文件没写进去（被本机策略拦截，脚本不会假装成功）："
+    $bad | ForEach-Object { Write-Host "  - $_" }
+    exit 1
+}
+
+$nested = Join-Path $target "github-safe-fetch"
+if (Test-Path -LiteralPath $nested) {
+    Write-Warning "发现 0.1.0 安装脚本留下的嵌套副本：$nested"
+    Write-Warning "该目录拦截删除，请手动删除（不影响新版本使用）"
+}
+
+Write-Host "Installed: $target ($($files.Count) files verified)"
 
 $cli = Join-Path $target "scripts\gh_safe.py"
 if (Get-Command python -ErrorAction SilentlyContinue) {

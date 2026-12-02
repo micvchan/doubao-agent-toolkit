@@ -55,6 +55,8 @@ Agent 很擅长「把这个 release 下下来跑一下」。而这台机器被�
 
 其他 Agent：把 `skills/github-safe-fetch/` 整个目录放进它的技能目录；或者干脆不打包，直接注册下面的 MCP 服务器。
 
+PowerShell 安装脚本加 `-Force` 重装时会逐个文件覆盖，写完逐个核对哈希。它**从不删除**——豆包的 AppData 树对删除会返回成功但文件仍在，所以「先删后拷」的升级在这里等于什么都没做。
+
 ## 任何 MCP 客户端都能用
 
 `skills/github-safe-fetch/scripts/mcp_server.py` 是一个 stdio MCP 服务器，纯标准库——不用 `pip install mcp`，不起服务，不开端口。暴露 13 个工具（搜索、仓库信息、目录树、读文件、release、下载、清单体检、只解惰性文件、导出、重扫、列隔离区、清理、自检）。
@@ -123,6 +125,7 @@ python tests/smoke.py
 - 家庭版卡巴斯基 `avp.com` 不接受 `/A:` 参数，扫描走「Ask after scan」，所以报告里的 `Total detected` 恒为 0，判定按逐行命中解析。
 - 卡巴斯基的自保护或密码保护会让 `avp.com` 拒绝执行，此时 `av.status = unavailable`，工具会如实说「只做了静态体检」，不会假装干净。
 - 豆包自己的 AppData 目录拒绝删除文件，所以隔离区放在外面，`purge` 每次都会回读验证，删不掉就报 `failed`。
+- 同一棵树导致安装只能覆盖不能删。如果你是从 0.1.0 升上来的，可能残留一个嵌套的 `github-safe-fetch\github-safe-fetch` 副本；它是惰性的，需要手动删。
 - 匿名访问 GitHub 只有 60 次/小时，搜索多的场景建议设 `GH_TOKEN`。
 
 ## 目录结构
