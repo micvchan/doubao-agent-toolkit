@@ -404,6 +404,17 @@ def _patch_added_lines(patch: str, limit: int = DIFF_ADDED_LINE_LIMIT):
     return added
 
 
+def _apply_dep_gate(verdict: str, strict_deps: bool, has_suspicious: bool) -> str:
+    """--strict-deps 的提档规则单独拿出来，好让它能被离线测试直接调用。
+
+    只在原本是 PASS 时提到 REVIEW：已经是 REVIEW/BLOCK 的没必要再动，
+    而且这个解析器分不出「换包」和「看错行」，不能让它在高档位上加码。
+    """
+    if strict_deps and has_suspicious and verdict == "PASS":
+        return "REVIEW"
+    return verdict
+
+
 def cmd_diff(args):
     """看 PR / 单次提交 / 两次提交之间「改了什么」，只对新增行跑规则。"""
     repo = args.repo.strip("/")
@@ -544,9 +555,8 @@ def cmd_diff(args):
             verdict = "REVIEW"
 
     strict_deps = bool(getattr(args, "strict_deps", False))
-    dep_suspicious = dep_res["counts"]["suspicious"] or dep_res["counts"]["registries"]
-    if strict_deps and dep_suspicious and verdict == "PASS":
-        verdict = "REVIEW"
+    dep_suspicious = bool(dep_res["counts"]["suspicious"] or dep_res["counts"]["registries"])
+    verdict = _apply_dep_gate(verdict, strict_deps, dep_suspicious)
 
     notes = ["只扫新增行（+ 行）；删除行不参与判定，因为能执行的代码是加进去的"]
     if missing:

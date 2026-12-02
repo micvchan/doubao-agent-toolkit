@@ -93,6 +93,16 @@ def check_deps():
     assert deps.summarize(res), "有改动就该有人话摘要"
     empty = deps.analyze([("src/main.py", "@@ -1 +1 @@\n+a = 1\n")])
     assert not empty["manifests"] and not deps.summarize(empty)
+
+    # --strict-deps 的提档只发生在 PASS 上，而且只在真有可疑项时
+    spec = importlib.util.spec_from_file_location("gh_safe_deps", smoke.CLI)
+    gh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gh)
+    assert gh._apply_dep_gate("PASS", True, True) == "REVIEW"
+    assert gh._apply_dep_gate("PASS", False, True) == "PASS", "默认不参与判定"
+    assert gh._apply_dep_gate("PASS", True, False) == "PASS", "没可疑项就不提档"
+    assert gh._apply_dep_gate("BLOCK", True, True) == "BLOCK", "不能把 BLOCK 降下来"
+
     print("[ok] deps · typosquat 换名 / 非官方源 / 放宽固定版本 都能抓到，源码文件不误判")
 
 
