@@ -14,7 +14,7 @@ python skills/github-safe-fetch/scripts/mcp_server.py --selftest # 自检，不�
 
 ## 一个刻意的设计取舍
 
-MCP 层**不实现任何安全逻辑**。13 个工具全部以子进程方式转发给 `gh_safe.py`，参数原样拼成 CLI 参数。
+MCP 层**不实现任何安全逻辑**。14 个工具全部以子进程方式转发给 `gh_safe.py`，参数原样拼成 CLI 参数。
 
 理由很直接：安全边界只有一份实现，就不存在「从 MCP 这条路上少了一道检查」的可能。反过来说，如果哪天有人新增一个工具，它也必须经过同一个 CLI，域名白名单和隔离区照样生效。
 
@@ -29,6 +29,7 @@ MCP 层**不实现任何安全逻辑**。13 个工具全部以子进程方式转
 | `github_repo_info` | 读 | 仓库概览，可选带 README 与静态命中 |
 | `github_list_tree` | 读 | 目录树，每个文件带风险档 |
 | `github_read_file` | 读 | 远程读文本文件，不落盘；二进制与压缩包被拒 |
+| `github_read_diff` | 读 | PR / 提交 / 两次提交之间改了什么，只扫新增行并给 verdict |
 | `github_list_releases` | 读 | release 与附件，附件已标风险档 |
 | `github_download` | 落沙箱 | 下载到隔离区并体检，返回 `PASS`/`REVIEW`/`BLOCK` |
 | `github_inspect_archive` | 读 | 压缩包清单体检，不解包 |
@@ -39,6 +40,8 @@ MCP 层**不实现任何安全逻辑**。13 个工具全部以子进程方式转
 | `github_sandbox_purge` | 删沙箱 | 清理，回读验证，删不掉报 `failed` |
 
 只有三个工具会写盘，且都在隔离区内；唯一能写到隔离区外的是 `github_export`，条件是该条目判定为 `PASS` 且文件类型为惰性数据。没有任何工具会执行、安装或注册下载内容。
+
+`github_read_diff` 也属于只读那一档：它只取 GitHub 的 diff 文本，在内存里对**新增行**跑一遍下载体检用的同一套规则（`curl \| sh`、`Add-MpPreference`、`schtasks` 等），返回 `verdict` 与命中行号。用来回答「这次更新安不安全」，而不是「这个文件有没有毒」。
 
 ## 客户端配置
 

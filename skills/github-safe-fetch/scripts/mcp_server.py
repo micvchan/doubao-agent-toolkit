@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.4.0"
 PROTOCOL = "2025-06-18"
 CORPUS_PROTOCOL = ("2024-11-05", "2025-03-26", "2025-06-18")
 SCRIPT = Path(__file__).resolve().parent / "gh_safe.py"
@@ -65,6 +65,22 @@ def _build_download(a):
         argv += ["--max-mb", str(int(a["max_mb"]))]
     if a.get("scan") is False:
         argv.append("--no-av")
+    return argv
+
+
+def _build_diff(a):
+    argv = ["diff", str(a["repo"])]
+    if a.get("pr"):
+        argv += ["--pr", str(int(a["pr"]))]
+    elif a.get("commit"):
+        argv += ["--commit", str(a["commit"])]
+    elif a.get("compare"):
+        argv += ["--compare", str(a["compare"])]
+    else:
+        raise ValueError("pr / commit / compare 必须给一个")
+    argv += ["--max-files", str(int(a.get("max_files", 20)))]
+    if a.get("patch") is False:
+        argv.append("--no-patch")
     return argv
 
 
@@ -129,6 +145,25 @@ TOOLS = [
         lambda a: ["read", str(a["repo"]), str(a["path"])]
                   + (["--ref", str(a["ref"])] if a.get("ref") else [])
                   + ["--max-bytes", str(int(a.get("max_bytes", 200000)))],
+    ),
+    _tool(
+        "github_read_diff",
+        "See what a pull request, one commit, or a range of commits actually changed, and run the same "
+        "malware rules on the ADDED lines only — so an update that sneaks in a download-and-run line, "
+        "a disabled antivirus, or a new scheduled task is visible before you touch the release. "
+        "Read-only, nothing is written to disk. Give exactly one of pr / commit / compare. "
+        "看 PR / 提交改了什么，只扫新增行并给出 verdict。",
+        {
+            "repo": {"type": "string", "description": "owner/repo"},
+            "pr": {"type": "integer", "description": "pull request number"},
+            "commit": {"type": "string", "description": "commit SHA, or 'latest' for the newest commit"},
+            "compare": {"type": "string", "description": "BASE...HEAD — tags, branches or SHAs"},
+            "max_files": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+            "patch": {"type": "boolean", "default": True,
+                      "description": "false = findings and stats only, no patch text"},
+        },
+        ["repo"],
+        _build_diff,
     ),
     _tool(
         "github_list_releases",

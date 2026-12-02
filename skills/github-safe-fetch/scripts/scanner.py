@@ -13,6 +13,7 @@
     inspect_archive(path) -> dict
     classify(name) -> dict
     text_findings(text) -> list
+    scan_added_lines(pairs) -> list
 """
 
 from __future__ import annotations
@@ -145,6 +146,33 @@ def text_findings(text: str, max_hits: int = 12) -> list:
                 break
         if found:
             hits.append({"rule": rid, "severity": sev, "count": found, "note": note, "sample": sample})
+    order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+    hits.sort(key=lambda x: order.get(x["severity"], 9))
+    return hits[:max_hits]
+
+
+def scan_added_lines(pairs, max_hits: int = 10) -> list:
+    """只对 diff 的「新增行」跑规则，命中结果带行号。
+
+    pairs = [(新文件行号, 该行文本)]
+    只看加法不看减法：后门是加进去的，被删掉的代码不会执行。
+    返回结构与 text_findings 一致，多一个 lines 字段（命中的行号）。
+    """
+    pairs = [(no, text or "") for no, text in (pairs or []) if text]
+    hits = []
+    for rid, sev, pattern, note in RULES:
+        rx = re.compile(pattern)
+        hit_lines, sample = [], ""
+        for no, text in pairs:
+            if rx.search(text):
+                hit_lines.append(no)
+                if not sample:
+                    sample = text.strip()[:140]
+                if len(hit_lines) >= 50:
+                    break
+        if hit_lines:
+            hits.append({"rule": rid, "severity": sev, "count": len(hit_lines),
+                         "note": note, "lines": hit_lines[:8], "sample": sample})
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     hits.sort(key=lambda x: order.get(x["severity"], 9))
     return hits[:max_hits]

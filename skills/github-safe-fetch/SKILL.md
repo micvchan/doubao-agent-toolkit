@@ -1,7 +1,7 @@
 ---
 name: github-safe-fetch
 display_name: "开源仓库安全取用"
-description: 从 GitHub 安全地查看和取用开源内容。用于：搜索仓库、看仓库信息/README/目录树/指定文件、查 release 与附件、把文件或源码包下载到隔离区做病毒与恶意代码体检、判断某个 exe/脚本/压缩包能不能用。所有下载只进隔离区沙箱，绝不直接在本机执行、安装或解压可执行文件。当用户提到「GitHub 上那个工具」「帮我下这个 release」「这个仓库的代码」「这个 exe/脚本靠谱吗」「从 GitHub 装个东西」时使用。
+description: 从 GitHub 安全地查看和取用开源内容。用于：搜索仓库、看仓库信息/README/目录树/指定文件、查 release 与附件、看 PR/提交改了哪些行（只扫新增行）、把文件或源码包下载到隔离区做病毒与恶意代码体检、判断某个 exe/脚本/压缩包能不能用。所有下载只进隔离区沙箱，绝不直接在本机执行、安装或解压可执行文件。当用户提到「GitHub 上那个工具」「帮我下这个 release」「这个仓库的代码」「这个 exe/脚本靠谱吗」「从 GitHub 装个东西」「这次更新改了什么」「这个 PR 安不安全」时使用。
 ---
 
 # 开源仓库安全取用
@@ -40,6 +40,9 @@ python "$S" repo owner/repo --readme      # 仓库概览 + README 摘要
 python "$S" tree owner/repo --path src    # 目录树（带每个文件的风险档）
 python "$S" read owner/repo path/to.md    # 远程读单个文本文件，不落盘
 python "$S" releases owner/repo           # release 列表 + 附件（标出附件类型）
+python "$S" diff owner/repo --pr 12       # 看 PR 改了什么，只扫新增行
+python "$S" diff owner/repo --commit latest          # 最新一次提交改了什么
+python "$S" diff owner/repo --compare v1.2.0...v1.3.0  # 两个版本之间改了什么
 python "$S" fetch owner/repo --path <仓库内文件>     # 下单个文件，自动体检
 python "$S" fetch owner/repo --asset <附件名>        # 下 release 附件（可加 --ref v1.2.3）
 python "$S" fetch owner/repo --zip                   # 下整包源码（默认 HEAD）
@@ -64,6 +67,8 @@ python "$S" purge --all                   # 清理（会回读验证，删不掉
 | `BLOCK` | 命中高危或严重特征（下载即执行、关杀软、持久化、窃凭据、勒索、路径穿越、杀毒报毒） | 停手，说明为什么拦、命中哪几条，建议换官方渠道或换项目 |
 
 命中项看 `findings[].rule`（如 `ps-download`、`reg-run`、`av-tamper`、`cred-theft`、`archive-traversal`），规则含义见 `references/rules.md`。
+
+`diff` 的 `verdict` 口径一样，但要记住它**只对新增行负责**：`PASS` 不等于整个仓库安全，只等于「这次改动没加危险代码」。`REVIEW` 常见原因是改到了可执行/脚本文件，或某个文件的 patch 太大/是二进制，静态看不到——那种情况要说清楚「这部分没看到」，别含糊过去。「这次更新安不安全」和「这个文件有没有毒」是两个问题，别混着答。
 
 ## 报告给用户的内容
 
@@ -90,7 +95,7 @@ python "$S" purge --all                   # 清理（会回读验证，删不掉
 
 这套东西不绑豆包：`scripts/gh_safe.py` 是输出 JSON 的普通 CLI，只要求 Python 3.10+。
 
-- **支持 MCP 的客户端**（Claude Desktop、Cursor、任何 `mcpServers` 配置）：起 `scripts/mcp_server.py`，13 个工具一次挂上，用法见 `references/mcp.md`。
+- **支持 MCP 的客户端**（Claude Desktop、Cursor、任何 `mcpServers` 配置）：起 `scripts/mcp_server.py`，14 个工具一次挂上，用法见 `references/mcp.md`。
 - **技能体系不同的 Agent**（Claude Code 等）：把本目录放进去，frontmatter 的 `name` / `description` 就是触发契约。
 - **什么都不认的 Agent**：让模型直接调 CLI，命令表就在上面。
 

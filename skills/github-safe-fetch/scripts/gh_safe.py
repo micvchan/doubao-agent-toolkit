@@ -328,6 +328,169 @@ def cmd_releases(args):
     out({"ok": True, "count": len(res), "releases": res})
 
 
+DIFF_ADDED_LINE_LIMIT = 4000
+
+
+def _patch_added_lines(patch: str, limit: int = DIFF_ADDED_LINE_LIMIT):
+    """从 unified diff 里只取新增行，返回 [(新文件行号, 文本)]。
+
+    只看加法：后门是加进去的，被删掉的代码本来就不会执行。
+    解 hunk 头 @@ -a,b +c,d @@ 来给行号对位，这样报出来的行号能直接对到文件里。
+    """
+    added = []
+    new_no = 0
+    for line in (patch or "").splitlines():
+        if line.startswith("@@"):
+            m = re.search(r"\+(\d+)", line)
+            if m:
+                new_no = int(m.group(1))
+            continue
+        if line.startswith("+++") or line.startswith("---"):
+            continue
+        if line.startswith("+"):
+            added.append((new_no, line[1:]))
+            new_no += 1
+            if len(added) >= limit:
+                break
+        elif line.startswith(" "):
+            new_no += 1
+        # "-" 行不推进新文件行号；"\ No newline at end of file" 之类直接忽略
+    return added
+
+
+def cmd_diff(args):
+    """看 PR / 单次提交 / 两次提交之间「改了什么」，只对新增行跑规则。"""
+    repo = args.repo.strip("/")
+    max_files = max(1, min(int(args.max_files), 100))
+    meta = {"scope": None}
+    files = []
+    listed_total = 0
+
+    if args.pr:
+        pr = api_json(f"/repos/{repo}/pulls/{int(args.pr)}")
+        meta.update({
+            "scope": "pull", "number": pr.get("number"), "title": pr.get("title"),
+            "state": pr.get("state"), "author": (pr.get("user") or {}).get("login"),
+            "base": ((pr.get("base") or {}).get("ref")), "head": ((pr.get("head") or {}).get("ref")),
+            "base_sha": ((pr.get("base") or {}).get("sha") or "")[:12],
+            "head_sha": ((pr.get("head") or {}).get("sha") or "")[:12],
+            "changed_files": pr.get("changed_files"), "merged": pr.get("merged"),
+            "url": pr.get("html_url"),
+            "body": (pr.get("body") or "")[:600],
+        })
+        files = api_json(f"/repos/{repo}/pulls/{int(args.pr)}/files?per_page=100") or []
+        listed_total = len(files)
+
+    elif args.compare:
+        spec = str(args.compare)
+        if "..." in spec:
+            base, _, head = spec.partition("...")
+        else:
+            base, _, head = spec.partition("..")
+        if not base or not head:
+            out({"ok": False, "error": "--compare 要写成 BASE...HEAD（也接受 BASE..HEAD）"}, 2)
+        cmp = api_json(f"/repos/{repo}/compare/{urllib.parse.quote(base)}...{urllib.parse.quote(head)}")
+        meta.update({
+            "scope": "compare", "base": base, "head": head,
+            "status": cmp.get("status"), "ahead_by": cmp.get("ahead_by"),
+            "behind_by": cmp.get("behind_by"), "total_commits": cmp.get("total_commits"),
+            "url": cmp.get("html_url"),
+        })
+        files = cmp.get("files") or []
+        listed_total = len(files)
+
+    elif args.commit:
+        sha = str(args.commit)
+        if sha.lower() in ("latest", "head", "last"):
+            lst = api_json(f"/repos/{repo}/commits?per_page=1") or []
+            if not lst:
+                out({"ok": False, "error": f"{repo} 没有提交"}, 2)
+            sha = lst[0].get("sha")
+        detail = api_json(f"/repos/{repo}/commits/{urllib.parse.quote(sha)}")
+        commit = detail.get("commit") or {}
+        meta.update({
+            "scope": "commit", "sha": (detail.get("sha") or "")[:12],
+            "author": ((detail.get("author") or {}).get("login")),
+            "date": ((commit.get("author") or {}).get("date")),
+            "message": (commit.get("message") or "")[:400],
+            "parents": [(p.get("sha") or "")[:12] for p in detail.get("parents", [])],
+            "url": detail.get("html_url"),
+        })
+        files = detail.get("files") or []
+        listed_total = len(files)
+    else:
+        out({"ok": False, "error": "必须给 --pr / --commit / --compare 之一"}, 2)
+
+    rows, all_hits = [], []
+    add_total = del_total = 0
+    for f in files[:max_files]:
+        path = f.get("filename") or ""
+        patch = f.get("patch") or ""
+        pairs = _patch_added_lines(patch) if patch else []
+        hits = scanner.scan_added_lines(pairs) if pairs else []
+        for h in hits:
+            h["path"] = path
+        all_hits.extend(hits)
+        add_total += int(f.get("additions") or 0)
+        del_total += int(f.get("deletions") or 0)
+        row = {
+            "path": path,
+            "status": f.get("status"),
+            "additions": f.get("additions"),
+            "deletions": f.get("deletions"),
+            "risk": scanner.classify(path)["risk"],
+            # patch 缺失 = 二进制文件或改动过大，GitHub 不给文本，静态就没得看
+            "patch_missing": bool(f.get("changes")) and not patch,
+            "findings": hits,
+        }
+        if not args.no_patch and patch:
+            kept = patch[: max(0, int(args.patch_chars))]
+            row["patch"] = kept
+            row["patch_truncated"] = len(kept) < len(patch)
+        rows.append(row)
+
+    counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+    for h in all_hits:
+        if h["severity"] in counts:
+            counts[h["severity"]] += 1
+    top = next((s for s in ("critical", "high", "medium", "low") if counts[s]), None)
+
+    risky_paths = [r["path"] for r in rows if r["risk"] in ("binary", "script")]
+    missing = [r["path"] for r in rows if r["patch_missing"]]
+
+    if counts["critical"] or counts["high"]:
+        verdict = "BLOCK"
+    elif counts["medium"] or risky_paths or missing:
+        verdict = "REVIEW"
+    else:
+        verdict = "PASS"
+
+    notes = ["只扫新增行（+ 行）；删除行不参与判定，因为能执行的代码是加进去的"]
+    if missing:
+        notes.append("有文件拿不到 patch（二进制或改动过大），静态体检覆盖不到它们；要看内容得 fetch 进隔离区体检")
+    if risky_paths:
+        notes.append("改动里包含可执行/脚本文件，即使没命中规则也说明这次更新动到了能直接运行的东西")
+    if listed_total > len(rows):
+        notes.append(f"共 {listed_total} 个文件，只看了前 {len(rows)} 个（--max-files 可调）")
+    if meta["scope"] == "compare" and meta.get("status") == "diverged":
+        notes.append("两个提交已经分叉（diverged），这次比较的是共同祖先以来的改动")
+
+    out({
+        "ok": True,
+        "repo": repo,
+        **meta,
+        "files_total": listed_total,
+        "files_shown": len(rows),
+        "stats": {"additions": add_total, "deletions": del_total,
+                  "findings": counts, "hits": len(all_hits)},
+        "verdict": verdict,
+        "top_severity": top,
+        "findings": all_hits[:40],
+        "files": rows,
+        "notes": notes,
+    })
+
+
 def cmd_fetch(args):
     root = sandbox_root()
     repo = (args.repo or "").strip("/")
@@ -623,6 +786,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("repo")
     s.add_argument("--limit", type=int, default=5)
     s.set_defaults(func=cmd_releases)
+
+    s = sub.add_parser("diff", parents=[common],
+                       help="看 PR / 提交 / 两次提交之间改了什么，只扫新增行")
+    s.add_argument("repo")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--pr", type=int, help="PR 编号")
+    g.add_argument("--commit", default=None, help="提交 SHA，或 latest 表示最新一次提交")
+    g.add_argument("--compare", default=None, help="BASE...HEAD（标签/分支/SHA 都行）")
+    s.add_argument("--max-files", type=int, default=20, help="最多看多少个文件（默认 20，上限 100）")
+    s.add_argument("--patch-chars", type=int, default=1500, help="每个文件返回的 patch 字数上限")
+    s.add_argument("--no-patch", action="store_true", help="只返回命中与统计，不带 patch 文本")
+    s.set_defaults(func=cmd_diff)
 
     s = sub.add_parser("fetch", parents=[common], help="下载到沙箱并自动体检")
     s.add_argument("repo", nargs="?", default=None)

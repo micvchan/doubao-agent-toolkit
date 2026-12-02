@@ -61,7 +61,7 @@ PowerShell 安装脚本加 `-Force` 重装时会逐个文件覆盖，写完逐�
 
 ## 任何 MCP 客户端都能用
 
-`skills/github-safe-fetch/scripts/mcp_server.py` 是一个 stdio MCP 服务器，纯标准库——不用 `pip install mcp`，不起服务，不开端口。暴露 13 个工具（搜索、仓库信息、目录树、读文件、release、下载、清单体检、只解惰性文件、导出、重扫、列隔离区、清理、自检）。
+`skills/github-safe-fetch/scripts/mcp_server.py` 是一个 stdio MCP 服务器，纯标准库——不用 `pip install mcp`，不起服务，不开端口。暴露 14 个工具（搜索、仓库信息、目录树、读文件、**看改动**、release、下载、清单体检、只解惰性文件、导出、重扫、列隔离区、清理、自检）。
 
 Claude Desktop / Cursor / 任何用 `mcpServers` 配置的客户端：
 
@@ -84,7 +84,7 @@ MCP 这一层**刻意不写任何安全逻辑**：每次调用都以子进程方
 
 ## 豆包是主路径，其他是适配件
 
-**支持级别先讲明白：豆包是本机实测过的唯一路径**（安装、`doctor`、`search`、`fetch` + 卡巴斯基体检、MCP 13 工具、冒烟测试全过）。其余十家是按各家官方文档写的适配件，**本机没装那些客户端，没实测**——`python integrations/install.py --list` 的 status 列就是这个状态，一个 `verified`，其余 `docs-only`。
+**支持级别先讲明白：豆包是本机实测过的唯一路径**（安装、`doctor`、`search`、`fetch` + 卡巴斯基体检、MCP 14 工具、冒烟测试全过）。其余十家是按各家官方文档写的适配件，**本机没装那些客户端，没实测**——`python integrations/install.py --list` 的 status 列就是这个状态，一个 `verified`，其余 `docs-only`。
 
 上面那段 `mcpServers` 能跑，但只解决了"连得上"。各家都有自己的扩展机制，用上才是真的装进去了——所以 `integrations/` 一个宿主一个目录：
 
@@ -120,6 +120,8 @@ S=skills/github-safe-fetch/scripts/gh_safe.py
 python "$S" doctor                       # 本机到底哪个杀毒引擎能用
 python "$S" search "json formatter" --limit 5
 python "$S" repo cli/cli --readme
+python "$S" diff cli/cli --pr 1           # 这个 PR 新增了哪些危险行
+python "$S" diff cli/cli --compare v2.0.0...v2.1.0   # 这个版本升级改了什么
 python "$S" fetch jqlang/jq --asset jq-windows-amd64.exe
 python "$S" inspect <条目>                # 只看压缩包清单，仍然不解压
 python "$S" list                         # 隔离区里有什么、占多少空间
