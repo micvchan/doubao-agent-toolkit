@@ -19,7 +19,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
 import urllib.error
@@ -28,6 +27,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ghapi  # noqa: E402
 import scanner  # noqa: E402
 
 MAX_BYTES = 200 * 1024 * 1024
@@ -63,7 +63,7 @@ def sandbox_root() -> Path:
     必须放在可删除的位置：Doubao 自己的 AppData 目录会被客户端策略保护，
     里面的文件删不掉，隔离区放那儿等于只进不出。
     """
-    custom = os.environ.get("DOUBAO_GITHUB_SANDBOX")
+    custom = os.environ.get("AGENT_GITHUB_SANDBOX") or os.environ.get("DOUBAO_GITHUB_SANDBOX")
     if custom:
         root = Path(custom).expanduser()
     elif os.name == "nt":
@@ -113,23 +113,14 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def gh(args: list, timeout: int = 120) -> str:
-    exe = shutil.which("gh")
-    if not exe:
-        raise RuntimeError("gh CLI 未安装，无法读取 GitHub（不降级到匿名 API，避免限流与来源不清）")
-    proc = subprocess.run([exe] + args, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
-    if proc.returncode != 0:
-        raise RuntimeError((proc.stderr or proc.stdout or "").strip()[:500])
-    return proc.stdout or ""
-
-
 def api_json(path: str, timeout: int = 120):
-    return json.loads(gh(["api", path], timeout=timeout))
+    """读 API 并解析 JSON。传输层见 ghapi：REST 优先，gh 兜底，gh 不是必需的。"""
+    return ghapi.get_json(path, timeout=timeout)
 
 
 def api_raw(path: str, timeout: int = 120) -> str:
-    return gh(["api", "-H", "Accept: application/vnd.github.raw", path], timeout=timeout)
+    """原样取文本内容（raw 媒体类型），两条传输都支持。"""
+    return ghapi.get(path, accept="application/vnd.github.raw", timeout=timeout).decode("utf-8", "replace")
 
 
 def put_manifest(item: Path, data: dict):
@@ -216,24 +207,20 @@ def mark_of_the_web(path: Path, url: str):
 
 # ---------------------------------------------------------------- 命令
 
-def cmd_doctor(_args):
+def cmd_doctor(args):
     root = sandbox_root()
     info = {
         "ok": True,
         "sandbox_root": str(root),
         "python": sys.version.split()[0],
         "gh": shutil.which("gh"),
-        "gh_authenticated": None,
+        "api": ghapi.probe(),
         "av_engines": scanner.av_engines(),
         "av": None,
         "av_note": None,
     }
-    try:
-        gh(["api", "/zen"], timeout=30)
-        info["gh_authenticated"] = True
-    except Exception as exc:
-        info["gh_authenticated"] = False
-        info["gh_error"] = str(exc)[:200]
+    if info["api"].get("error"):
+        info["api_note"] = "读不到 GitHub：检查网络或代理；也可以设 GH_TOKEN 换有配额的通道"
     probe = root / "probe.txt"
     try:
         probe.write_text("doubao github safe fetch probe", encoding="utf-8")
@@ -600,39 +587,44 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="gh_safe", description="GitHub 安全取用（只读 + 沙箱 + 体检）")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("doctor", help="检查 gh 登录、沙箱目录、本机杀毒是否可用").set_defaults(func=cmd_doctor)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--api", choices=["auto", "rest", "gh"], default=None,
+                        help="传输方式：auto（默认，REST 优先、gh 兜底）/ rest / gh")
 
-    s = sub.add_parser("search", help="搜索仓库")
+    sub.add_parser("doctor", parents=[common],
+                   help="自检：API 通道与配额、沙箱目录、本机杀毒是否可用").set_defaults(func=cmd_doctor)
+
+    s = sub.add_parser("search", parents=[common], help="搜索仓库")
     s.add_argument("query")
     s.add_argument("--limit", type=int, default=8)
     s.add_argument("--sort", choices=["stars", "best"], default="stars")
     s.set_defaults(func=cmd_search)
 
-    s = sub.add_parser("repo", help="仓库概览（可带 README）")
+    s = sub.add_parser("repo", parents=[common], help="仓库概览（可带 README）")
     s.add_argument("repo")
     s.add_argument("--readme", action="store_true")
     s.set_defaults(func=cmd_repo)
 
-    s = sub.add_parser("tree", help="列目录树")
+    s = sub.add_parser("tree", parents=[common], help="列目录树")
     s.add_argument("repo")
     s.add_argument("--ref", default=None)
     s.add_argument("--path", default=None)
     s.add_argument("--limit", type=int, default=300)
     s.set_defaults(func=cmd_tree)
 
-    s = sub.add_parser("read", help="远程读单个文本文件（不落盘）")
+    s = sub.add_parser("read", parents=[common], help="远程读单个文本文件（不落盘）")
     s.add_argument("repo")
     s.add_argument("path")
     s.add_argument("--ref", default=None)
     s.add_argument("--max-bytes", type=int, default=200_000)
     s.set_defaults(func=cmd_read)
 
-    s = sub.add_parser("releases", help="列 release 与附件")
+    s = sub.add_parser("releases", parents=[common], help="列 release 与附件")
     s.add_argument("repo")
     s.add_argument("--limit", type=int, default=5)
     s.set_defaults(func=cmd_releases)
 
-    s = sub.add_parser("fetch", help="下载到沙箱并自动体检")
+    s = sub.add_parser("fetch", parents=[common], help="下载到沙箱并自动体检")
     s.add_argument("repo", nargs="?", default=None)
     s.add_argument("--path", default=None, help="仓库内单文件路径")
     s.add_argument("--asset", default=None, help="release 附件名")
@@ -644,27 +636,27 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-av", "--no-defender", dest="no_av", action="store_true", help="跳过杀毒引擎，只做静态体检")
     s.set_defaults(func=cmd_fetch)
 
-    s = sub.add_parser("scan", help="重扫条目或任意本地路径")
+    s = sub.add_parser("scan", parents=[common], help="重扫条目或任意本地路径")
     s.add_argument("target")
     s.add_argument("--no-av", "--no-defender", dest="no_av", action="store_true", help="跳过杀毒引擎，只做静态体检")
     s.set_defaults(func=cmd_scan)
 
-    s = sub.add_parser("inspect", help="压缩包清单体检（不解包）")
+    s = sub.add_parser("inspect", parents=[common], help="压缩包清单体检（不解包）")
     s.add_argument("item")
     s.set_defaults(func=cmd_inspect)
 
-    s = sub.add_parser("extract", help="只解出惰性文件")
+    s = sub.add_parser("extract", parents=[common], help="只解出惰性文件")
     s.add_argument("item")
     s.set_defaults(func=cmd_extract)
 
-    s = sub.add_parser("export", help="把体检通过的数据文件复制出沙箱")
+    s = sub.add_parser("export", parents=[common], help="把体检通过的数据文件复制出沙箱")
     s.add_argument("item")
     s.add_argument("dest")
     s.set_defaults(func=cmd_export)
 
-    sub.add_parser("list", help="列沙箱条目").set_defaults(func=cmd_list)
+    sub.add_parser("list", parents=[common], help="列沙箱条目").set_defaults(func=cmd_list)
 
-    s = sub.add_parser("purge", help="清理沙箱")
+    s = sub.add_parser("purge", parents=[common], help="清理沙箱")
     s.add_argument("--all", action="store_true")
     s.add_argument("--days", type=int, default=7)
     s.set_defaults(func=cmd_purge)
@@ -673,6 +665,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main():
     args = build_parser().parse_args()
+    ghapi.configure(getattr(args, "api", None))
     try:
         args.func(args)
     except SystemExit:

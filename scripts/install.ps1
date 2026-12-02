@@ -43,3 +43,7 @@ if (Get-Command python -ErrorAction SilentlyContinue) {
 } else {
     Write-Warning "python not found on PATH; install Python 3.10+ and run: python `"$cli`" doctor"
 }
+
+Write-Host "`nMCP server (works with any MCP client, not just Doubao):"
+Write-Host "  python `"$target\scripts\mcp_server.py`" --selftest"
+Write-Host "  setup examples: $target\references\mcp.md"

@@ -4,6 +4,8 @@
 
 目前包含一个技能：[`github-safe-fetch`](skills/github-safe-fetch) —— 搜索、阅读、下载 GitHub 内容，全程走隔离区，带静态恶意代码体检和真实杀毒引擎扫描，并且**绝不执行下载来的东西**。
 
+它能在豆包里用，但没有任何一处绑死豆包：核心是一个输出 JSON 的普通 CLI，外加一个 MCP 服务器，任何会说 MCP 的 Agent 都能直接接。
+
 ## 解决什么问题
 
 Agent 很擅长「把这个 release 下下来跑一下」。而这台机器被拿下的方式通常也一模一样：一个没有签名的 `.exe` 附件、一个会顺手关掉 Defender 的 `install.ps1`、一个带着 `..\..\Windows\evil.exe` 的压缩包。用户要的是工具，不是妥协。
@@ -25,10 +27,15 @@ Agent 很擅长「把这个 release 下下来跑一下」。而这台机器被�
 
 ## 依赖
 
-- Python 3.10+
-- 已登录的 [`gh`](https://cli.github.com/)（`gh auth login`）；脚本调 `gh api`，自己不存令牌
+- Python 3.10+ —— 唯一的硬性要求
+- 访问 GitHub：普通 HTTPS REST，不需要装任何东西。令牌是可选的，只影响速率上限，按序取：
+  - 环境变量 `GH_TOKEN` 或 `GITHUB_TOKEN`；否则
+  - `gh auth token`（前提是本机恰好装了 `gh` 并已登录）；否则
+  - 匿名（60 次/小时）
 - Windows：卡巴斯基（在 21.26 上验证过）和/或 Windows Defender，可选但强烈建议
 - Linux / macOS：只有静态体检——反正那边的隔离区本来就是一次性的
+
+两条可互换的传输通道，自动选择：先走标准库 `urllib`，网络层出问题再退回 `gh api`。用 `--api rest` / `--api gh` 或环境变量 `GF_API` 可以强制指定。这条顺序是有来由的：有些机器上 `gh api` 会卡在 TLS 握手，而标准库直连半秒就通。
 
 ## 安装
 
@@ -46,7 +53,30 @@ Agent 很擅长「把这个 release 下下来跑一下」。而这台机器被�
 # 自定义目录：./scripts/install.sh ~/.doubao/agent_mode/workspace/.user_skills
 ```
 
-其他 Agent：把 `skills/github-safe-fetch/` 整个目录放进它的技能目录即可。脚本是普通 CLI，不绑定任何框架。
+其他 Agent：把 `skills/github-safe-fetch/` 整个目录放进它的技能目录；或者干脆不打包，直接注册下面的 MCP 服务器。
+
+## 任何 MCP 客户端都能用
+
+`skills/github-safe-fetch/scripts/mcp_server.py` 是一个 stdio MCP 服务器，纯标准库——不用 `pip install mcp`，不起服务，不开端口。暴露 13 个工具（搜索、仓库信息、目录树、读文件、release、下载、清单体检、只解惰性文件、导出、重扫、列隔离区、清理、自检）。
+
+Claude Desktop / Cursor / 任何用 `mcpServers` 配置的客户端：
+
+```json
+{
+  "mcpServers": {
+    "github-safe-fetch": {
+      "command": "python",
+      "args": ["C:/path/to/skills/github-safe-fetch/scripts/mcp_server.py"]
+    }
+  }
+}
+```
+
+Windows 上 JSON 里的反斜杠要写成双份（`"C:\\path\\to\\mcp_server.py"`），macOS / Linux 用 `python3`。
+
+Claude Code 也可以直接当技能用：把目录放到 `.claude/skills/github-safe-fetch/`，`SKILL.md` 的 frontmatter 已经带了 `name` 和 `description`，触发契约不用改。
+
+MCP 这一层**刻意不写任何安全逻辑**：每次调用都以子进程方式转发给 `gh_safe.py`。域名白名单、落点边界、体检规则只有一份实现，换一个入口也绕不过去。
 
 ## 快速上手
 
@@ -62,7 +92,7 @@ python "$S" list                         # 隔离区里有什么、占多少空�
 python "$S" purge --all                  # 清理（会回读验证）
 ```
 
-所有命令输出 JSON，Agent 可以直接串起来，不用去猜散文。
+所有命令输出 JSON，Agent 可以直接串起来，不用去猜散文。`doctor` 会报当前通道、令牌来源和剩余配额，新机器一条命令就能诊断。
 
 ## 判定怎么读
 
@@ -74,18 +104,26 @@ python "$S" purge --all                  # 清理（会回读验证）
 
 ## 安全模型
 
-1. **域名白名单** —— `github.com`、`*.githubusercontent.com`、`codeload`，重定向也重新校验。
-2. **只有一个落点** —— 所有内容只能进 `%LOCALAPPDATA%\doubao-github-sandbox`（可用 `DOUBAO_GITHUB_SANDBOX` 改），越界直接拒绝。
+1. **域名白名单** —— `github.com`、`*.githubusercontent.com`、`codeload`，重定向也重新校验；API 只接受 `api.github.com` 下的路径，绝不接受远端内容给出的完整 URL。
+2. **只有一个落点** —— 所有内容只能进 `%LOCALAPPDATA%\doubao-github-sandbox`（可用 `AGENT_GITHUB_SANDBOX`，旧名 `DOUBAO_GITHUB_SANDBOX` 仍兼容），越界直接拒绝。
 3. **用之前先体检** —— 关键字规则、压缩包清单、压缩炸弹比例、双扩展名。
 4. **引擎交叉验证** —— 解析卡巴斯基报告里的逐条命中（不是那个不可靠的计数器）；Defender 兜底；扫描期间文件消失 = 实时防护已经处置，直接 `BLOCK`。
 5. **不执行、不安装、不自动解压** —— 解包只产出惰性文件。
+
+## 测试
+
+```bash
+python tests/smoke.py
+```
+
+查三件事：源码里根本不存在执行通道（`shell=True`、`os.system`、`eval`、`startfile`）、CLI 端到端能跑、真起一个 MCP stdio 进程回答 `initialize` / `tools/list` / `tools/call`。会联网，需要能访问 GitHub。
 
 ## 已知限制
 
 - 家庭版卡巴斯基 `avp.com` 不接受 `/A:` 参数，扫描走「Ask after scan」，所以报告里的 `Total detected` 恒为 0，判定按逐行命中解析。
 - 卡巴斯基的自保护或密码保护会让 `avp.com` 拒绝执行，此时 `av.status = unavailable`，工具会如实说「只做了静态体检」，不会假装干净。
 - 豆包自己的 AppData 目录拒绝删除文件，所以隔离区放在外面，`purge` 每次都会回读验证，删不掉就报 `failed`。
-- GitHub 未登录 API 有速率限制，脚本依赖 `gh` 已登录。
+- 匿名访问 GitHub 只有 60 次/小时，搜索多的场景建议设 `GH_TOKEN`。
 
 ## 目录结构
 
@@ -94,15 +132,19 @@ skills/github-safe-fetch/
 ├── SKILL.md              # 触发描述 + Agent 工作流
 ├── agents/               # 豆包 / OpenAI 风格技能面板的元数据
 ├── references/rules.md   # 每条检测规则的含义，以及已知误报
+├── references/mcp.md     # MCP 工具参考 + 客户端接入
 └── scripts/
     ├── gh_safe.py        # CLI：浏览、下载、隔离、导出、清理
+    ├── ghapi.py          # 传输层：REST 优先，gh 兜底，令牌解析
+    ├── mcp_server.py     # stdio MCP 服务器，全部转发给 gh_safe.py
     └── scanner.py        # 静态引擎 + 卡巴斯基/Defender 集成
 scripts/                  # 往豆包技能目录安装的脚本
+tests/smoke.py            # 不变量 + CLI + MCP 往返
 ```
 
 ## 移植到其他 Agent
 
-`SKILL.md` 的 frontmatter 就是触发契约，`agents/*.yaml` 是面板元数据。对于没有技能体系的 Agent，把工具描述指向 `SKILL.md`、直接让模型调 `gh_safe.py` 即可——它就是个输出 JSON 的普通 CLI。
+`SKILL.md` 的 frontmatter 就是触发契约，`agents/*.yaml` 是面板元数据。对于没有技能体系的 Agent，要么注册 MCP 服务器，要么把工具描述指向 `SKILL.md`、直接让模型调 `gh_safe.py`——它就是个输出 JSON 的普通 CLI，不依赖任何框架。
 
 ## 许可
 

@@ -4,6 +4,8 @@ Helpers that let an AI agent work with the open-source world **without handing y
 
 Currently ships one skill: [`github-safe-fetch`](skills/github-safe-fetch) — search, read and download from GitHub through a quarantine sandbox, with static malware checks and a real antivirus scan, and **never execute what it downloads**.
 
+It runs on Doubao, but nothing in it is Doubao-specific: the core is a plain CLI with JSON output, plus an MCP server so any agent that speaks MCP can use it as-is.
+
 ## The problem
 
 Agents are very good at "just download that release and run it". That is also exactly how a workstation gets owned: a release asset is an unsigned `.exe`, a repo ships an `install.ps1` that disables Defender, a zip carries `..\..\Windows\evil.exe`. The user asked for a tool, not a compromise.
@@ -18,17 +20,22 @@ This repo takes the position that convenience and safety are not a trade-off if 
 | Download anything | `fetch` → one quarantine directory, size-capped, hash recorded |
 | Inspection | 23 static rules + archive listing without extraction |
 | Virus scan | Kaspersky `avp.com` first, Windows Defender as fallback |
-| Containment | Mark-of-the-Web tagging, path whitelist, no execution path in the code |
+| Containment | Mark-of-the-Web tagging, domain whitelist, no execution path in the code |
 | Honest verdict | `PASS` / `REVIEW` / `BLOCK`, with the reason spelled out |
 
 The script contains **no code path that runs downloaded content**. If something genuinely has to be executed, the skill instructs the agent to move to a disposable Linux VM instead.
 
 ## Requirements
 
-- Python 3.10+
-- [`gh`](https://cli.github.com/) authenticated (`gh auth login`) for read access — the scripts call `gh api` and never store a token themselves
-- Windows: Kaspersky (tested on 21.26) and/or Windows Defender — both optional but recommended
+- Python 3.10+ — that is the only hard requirement
+- GitHub access: plain HTTPS REST, nothing to install. A token is optional and only raises the rate limit:
+  - `GH_TOKEN` or `GITHUB_TOKEN` if set, otherwise
+  - whatever `gh auth token` returns if the `gh` CLI happens to be installed and logged in, otherwise
+  - anonymous (60 requests/hour)
+- Windows: Kaspersky (tested on 21.26) and/or Windows Defender — optional but recommended
 - Linux / macOS: static checks only, which is fine because the sandbox there is already disposable
+
+Two interchangeable transports, chosen automatically: `urllib` first (standard library), and `gh api` as fallback if the network path breaks. Force one with `--api rest` / `--api gh`, or the `GF_API` env var. Worth knowing: on some machines `gh api` fails TLS handshakes while plain `urllib` connects in half a second — that is precisely why the fallback order is what it is.
 
 ## Install
 
@@ -46,7 +53,30 @@ Doubao (Linux / macOS):
 # custom target: ./scripts/install.sh ~/.doubao/agent_mode/workspace/.user_skills
 ```
 
-Any other agent: copy `skills/github-safe-fetch/` into that agent's skill directory. The scripts are plain CLI tools, so nothing depends on a specific framework.
+Any other agent: copy `skills/github-safe-fetch/` into that agent's skill directory, or skip packaging entirely and register the MCP server below.
+
+## Use it from any MCP client
+
+`skills/github-safe-fetch/scripts/mcp_server.py` is a stdio MCP server, standard library only — no `pip install mcp`, no separate service, no listening port. It exposes 13 tools (search, repo info, tree, read, releases, download, inspect, extract, export, rescan, list, purge, doctor).
+
+Claude Desktop / Cursor / any client with an `mcpServers` block:
+
+```json
+{
+  "mcpServers": {
+    "github-safe-fetch": {
+      "command": "python",
+      "args": ["C:/path/to/skills/github-safe-fetch/scripts/mcp_server.py"]
+    }
+  }
+}
+```
+
+Windows JSON needs doubled backslashes (`"C:\\path\\to\\mcp_server.py"`). On macOS / Linux use `python3`.
+
+Claude Code users can instead keep it as a skill: put the folder under `.claude/skills/github-safe-fetch/` — `SKILL.md` already carries `name` and `description` frontmatter, so the trigger contract works unchanged.
+
+The MCP layer deliberately contains **no security logic of its own**: every call is forwarded to `gh_safe.py` as a subprocess, so the domain whitelist, the sandbox boundary and the scan rules exist in exactly one place and cannot be bypassed by picking a different entry point.
 
 ## Quick start
 
@@ -62,7 +92,7 @@ python "$S" list                         # what is in quarantine, how much space
 python "$S" purge --all                  # verified cleanup
 ```
 
-Every command prints JSON, so an agent can chain it without scraping prose.
+Every command prints JSON, so an agent can chain it without scraping prose. `doctor` reports the active transport, token source and remaining quota, so a fresh machine can be diagnosed in one call.
 
 ## Reading a verdict
 
@@ -74,18 +104,26 @@ Every command prints JSON, so an agent can chain it without scraping prose.
 
 ## Safety model
 
-1. **Domain whitelist** — `github.com`, `*.githubusercontent.com`, `codeload`; redirects are re-checked.
-2. **One write location** — every byte lands under `%LOCALAPPDATA%\doubao-github-sandbox` (override with `DOUBAO_GITHUB_SANDBOX`); anything else is refused.
+1. **Domain whitelist** — `github.com`, `*.githubusercontent.com`, `codeload`; redirects are re-checked. API calls may only target paths under `api.github.com`, never a URL supplied by remote content.
+2. **One write location** — every byte lands under `%LOCALAPPDATA%\doubao-github-sandbox` (override with `AGENT_GITHUB_SANDBOX` or the older `DOUBAO_GITHUB_SANDBOX`); anything else is refused.
 3. **Static inspection before use** — keyword rules, archive manifest checks, zip-bomb ratio, double extensions.
 4. **Engine cross-check** — Kaspersky report parsing (per-hit lines, not the unreliable counters), Defender fallback, and a "file vanished during scan" signal that means the real-time shield already ate it.
 5. **No execution, no install, no auto-extract** — extracting an archive yields inert files only.
+
+## Tests
+
+```bash
+python tests/smoke.py
+```
+
+Checks three things: the source contains no execution channel at all (`shell=True`, `os.system`, `eval`, `startfile`), the CLI works end to end, and a real MCP stdio process answers `initialize` / `tools/list` / `tools/call`. It talks to the network, so it needs GitHub reachability.
 
 ## Known limitations
 
 - Home-edition Kaspersky does not accept `/A:` on `avp.com`; the scan uses "ask after scan", so the report's `Total detected` stays 0 and the parser reads per-hit lines instead.
 - Kaspersky self-defence or password protection makes `avp.com` refuse to run; the skill then reports `av.status = unavailable` rather than pretending the file is clean.
 - Doubao's own AppData tree rejects file deletion, so the quarantine lives outside it and `purge` verifies every removal instead of claiming success.
-- GitHub's unauthenticated API is rate-limited; the scripts rely on `gh` being logged in.
+- Anonymous GitHub access is limited to 60 requests/hour; search-heavy sessions should set `GH_TOKEN`.
 
 ## Layout
 
@@ -94,15 +132,19 @@ skills/github-safe-fetch/
 ├── SKILL.md              # trigger description + workflow for the agent
 ├── agents/               # UI metadata for Doubao / OpenAI-style skill panels
 ├── references/rules.md   # what each detection rule means, and known false positives
+├── references/mcp.md     # MCP tool reference + client setup
 └── scripts/
     ├── gh_safe.py        # CLI: browse, fetch, quarantine, export, purge
+    ├── ghapi.py          # transport: REST first, gh CLI fallback, token resolution
+    ├── mcp_server.py     # stdio MCP server, forwards everything to gh_safe.py
     └── scanner.py        # static engine + Kaspersky/Defender integration
 scripts/                  # installers for Doubao skill directories
+tests/smoke.py            # invariants + CLI + MCP round trip
 ```
 
 ## Porting to another agent
 
-`SKILL.md` frontmatter is the trigger contract; `agents/*.yaml` is panel metadata. For agents without a skill system, point the tool description at `SKILL.md` and let the model call `gh_safe.py` directly — it is a normal CLI with JSON output.
+`SKILL.md` frontmatter is the trigger contract; `agents/*.yaml` is panel metadata. For agents without a skill system, either register the MCP server or point the tool description at `SKILL.md` and let the model call `gh_safe.py` directly — it is a normal CLI with JSON output and no framework dependency.
 
 ## License
 

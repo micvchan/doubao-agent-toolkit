@@ -13,7 +13,7 @@ description: 从 GitHub 安全地查看和取用开源内容。用于：搜索�
 ## 铁律
 
 1. **一切远程内容走 `scripts/gh_safe.py`**。不要直接用 `curl`、`Invoke-WebRequest`、`git clone` 或浏览器下载——那些绕过了域名白名单、大小上限、落点检查和体检。
-2. **落盘只在隔离区**：`%LOCALAPPDATA%\doubao-github-sandbox`（可用环境变量 `DOUBAO_GITHUB_SANDBOX` 改）。不要往桌面、项目目录、`C:\Windows`、Program Files 里放任何下载物。
+2. **落盘只在隔离区**：`%LOCALAPPDATA%\doubao-github-sandbox`（可用环境变量 `AGENT_GITHUB_SANDBOX` 改，旧名 `DOUBAO_GITHUB_SANDBOX` 仍然兼容）。不要往桌面、项目目录、`C:\Windows`、Program Files 里放任何下载物。
 3. **绝不执行、绝不安装、绝不注册**：不跑下载来的 exe/msi/ps1/bat/sh/py，不 `pip install`、不 `npm install`、不 `winget`、不双击安装包，不加 PATH，不建服务，不写开机启动。任何「先跑一下试试」都要先换环境。
 4. **体检不过就不许扩散**：`BLOCK` 的条目连复制出沙箱都不行，也不要把关键行手抄出来执行。
 5. **不谎报安全**：`av.status` 不是 `clean` 时只能说「静态体检通过」，不能说「没毒」。本机装的是卡巴斯基，走 `avp.com` 命令行；Defender 只是兜底，且这台机器上是关闭的。
@@ -34,7 +34,7 @@ description: 从 GitHub 安全地查看和取用开源内容。用于：搜索�
 设 `S=<技能目录>/scripts/gh_safe.py`，全部输出 JSON。
 
 ```bash
-python "$S" doctor                        # 自检：gh 登录、隔离区、本机杀毒是否可用
+python "$S" doctor                        # 自检：API 通道与配额、隔离区、本机杀毒是否可用
 python "$S" search "关键词" --limit 8      # 搜仓库（按 star 排）
 python "$S" repo owner/repo --readme      # 仓库概览 + README 摘要
 python "$S" tree owner/repo --path src    # 目录树（带每个文件的风险档）
@@ -52,6 +52,8 @@ python "$S" purge --all                   # 清理（会回读验证，删不掉
 ```
 
 `fetch` 一次完成：域名白名单校验 → 限速下载 → 记录 sha256/大小/来源 → 打 Mark-of-the-Web → 静态体检，返回 `verdict`。
+
+不需要 `gh` 也能用：默认走标准库直连 GitHub REST（匿名 60 次/小时；设了 `GH_TOKEN` 就是 5000 次/小时），装了并登录了 `gh` 会自动复用它的令牌。`gh api` 只是网络层失败时的兜底。任何命令都可加 `--api rest` / `--api gh` 强制指定通道。
 
 ## 判定怎么读
 
@@ -83,3 +85,13 @@ python "$S" purge --all                   # 清理（会回读验证，删不掉
 - **家庭版 `avp.com` 不支持 `/A:` 参数**：扫描报告里的「Action on detect」是「Ask after scan」，我们只读报告、不替用户做处置动作。所以报告里的 `Total detected` 常是 0，判定要以 `threats[]`（每条命中的威胁名）为准，不要看那个计数器。
 - **卡巴斯基有自保护和密码保护**：`avp.com` 被拒绝执行时会返回 `Unknown parameter` 或错误码，这时 `av.status` 是 `unavailable`，要如实告诉用户「杀毒没扫成，只做了静态体检」，必要时请他临时允许命令行或自己手动扫一下。
 - **大仓库**：`--zip` 上限 200MB，超大仓库改用 `tree` + `read` + `fetch --path` 按需取。
+
+## 换别的 Agent 用
+
+这套东西不绑豆包：`scripts/gh_safe.py` 是输出 JSON 的普通 CLI，只要求 Python 3.10+。
+
+- **支持 MCP 的客户端**（Claude Desktop、Cursor、任何 `mcpServers` 配置）：起 `scripts/mcp_server.py`，13 个工具一次挂上，用法见 `references/mcp.md`。
+- **技能体系不同的 Agent**（Claude Code 等）：把本目录放进去，frontmatter 的 `name` / `description` 就是触发契约。
+- **什么都不认的 Agent**：让模型直接调 CLI，命令表就在上面。
+
+MCP 层不含任何独立的安全逻辑，全部转发给同一个 `gh_safe.py`——换入口不会少掉任何一道检查。

@@ -29,3 +29,8 @@ if command -v python3 >/dev/null 2>&1; then
 else
   echo "warning: python3 not found; install Python 3.10+ then run the doctor command" >&2
 fi
+
+echo
+echo "MCP server (works with any MCP client, not just Doubao):"
+echo "  python3 \"$dest/github-safe-fetch/scripts/mcp_server.py\" --selftest"
+echo "  setup examples: $dest/github-safe-fetch/references/mcp.md"
