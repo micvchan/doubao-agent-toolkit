@@ -4,6 +4,23 @@
 
 [English](CHANGELOG.md)
 
+## [0.7.1] - 2026-12-02
+
+三个永远不可能执行的兜底。找法就是拿那张截图的问题问代码：这是防御，还是防御的样子？
+
+### 修复
+
+- **新增 `read_manifest()`。** 清单缺失或读不动就返回 `{}`，不再调用 `out()`。`sandbox_items`、`list`、`purge --expired` 都用它，同一件「条目不完整」的事从三种写法收成一种——原来其中一种是拿 `except SystemExit: continue` 当流程控制。
+- **`sandbox_items` 用 `except Exception` 包 `get_manifest()`**，而 `get_manifest()` 抛的是 `SystemExit`，这个 except 永远抓不到。那条看起来是容错的兜底，是死代码。
+- **`diff --pr` 的 commit 列表捕的是 `SystemExit`**，但传输层抛的是 `ghapi.ApiError`。说好的降级从来没生效过：API 抖一下，整个 PR 视图直接失败。
+- **读不动大小的条目记 `size_unknown: true`**、`bytes: null`，不再静默记 0。记 0 会让总量上限以为还有空间。`_plan_eviction` 会标 `bytes_estimated`，并把坏条目的淘汰顺序排到前面。
+- **`mark_of_the_web()` 收成一行**，转调 `motw.mark()`。原来 `motw.py` 旁边还手写了一份 `Zone.Identifier`，同一个边界两份实现，违反 CONTRIBUTING 第 1 条。
+
+### 说明
+
+- 判定、隔离区、静态规则、VirusTotal 行为都没动。没有新命令、新参数、新 MCP 工具，仍是 15 个。
+- 本机验过：`tests/offline.py`、`tests/smoke.py`、MCP `--selftest`，以及一次真实 `fetch pnpm/pnpm README.md`——`Zone.Identifier` 里 `ZoneId=3`、`ReferrerUrl` 都在。
+- 故意没动的：MCP 请求循环和 CLI 顶层那两个 `except Exception`。它们站在真边界上——一条坏请求不能把整个会话干掉，崩了也要能输出 JSON 错误。
 ## [0.7.0] - 2026-12-02
 
 五十多个引擎的旁证，但不用把文件交给它们。

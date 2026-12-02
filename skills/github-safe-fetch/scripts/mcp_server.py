@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 PROTOCOL = "2025-06-18"
 CORPUS_PROTOCOL = ("2024-11-05", "2025-03-26", "2025-06-18")
 SCRIPT = Path(__file__).resolve().parent / "gh_safe.py"

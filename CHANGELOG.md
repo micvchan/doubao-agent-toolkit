@@ -4,6 +4,23 @@ Newest first. Format follows Keep a Changelog; versions follow SemVer.
 
 [中文](CHANGELOG.zh-CN.md)
 
+## [0.7.1] - 2026-12-02
+
+Three handlers that could never fire, found by asking the code the question in that screenshot: is this defence, or the appearance of it?
+
+### Fixed
+
+- **`read_manifest()` added.** It returns `{}` for a missing or unreadable manifest instead of calling `out()`. `sandbox_items`, `list` and `purge --expired` now use it, which removes three different ways of handling the same incomplete item — including `except SystemExit: continue` used as flow control.
+- **`sandbox_items` caught `Exception` around `get_manifest()`**, which can never catch `SystemExit`. The "fallback" for a broken item was dead code: it read as tolerance and did nothing.
+- **`diff --pr` caught `SystemExit`** around the commit list, but the transport raises `ghapi.ApiError`. The graceful degradation it promised had never run; one flaky API call took down the whole PR view.
+- **An unreadable item reports `size_unknown: true`** and `bytes: null` instead of a silent `0`. Zero made the size cap believe there was room. `_plan_eviction` reports `bytes_estimated` and puts broken items first in the eviction order.
+- **`mark_of_the_web()` is now one line** delegating to `motw.mark()`. The inline `Zone.Identifier` writer living next to `motw.py` was a second implementation of the same boundary, against rule 1 of CONTRIBUTING.
+
+### Notes
+
+- Verdicts, the quarantine, the static rules and the VirusTotal behaviour are untouched. No new command, no new argument, no new MCP tool — still 15.
+- Verified here: `tests/offline.py`, `tests/smoke.py`, MCP `--selftest`, and a real `fetch pnpm/pnpm README.md` whose `Zone.Identifier` came out with `ZoneId=3` and `ReferrerUrl`.
+- What was deliberately left alone: the `except Exception` at the MCP request loop and at the CLI top level. Those two sit on a real boundary — one bad request must not kill the session, and a crash must still print a JSON error.
 ## [0.7.0] - 2026-12-02 
 
 A second opinion from fifty-odd engines, obtained without handing them the file.
