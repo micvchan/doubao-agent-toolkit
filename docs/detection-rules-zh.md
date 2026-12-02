@@ -32,6 +32,15 @@ title: 检测规则
 
 `net-raw`（硬编码 `ip:port`、`.onion`、`pastebin.com`、`transfer.sh`、`tmpfiles.org`）、`hidden-attr`（`attrib +h +s`）、`enc-archive`（带密码的 7z / `ZipFile` 密码）、`sh-redirect`（`> /etc/cron`、`authorized_keys`）。
 
+## 能力和指标不一样
+
+同样的 23 条规则分两类看：
+
+- **能力**是「这段代码能干什么」——`ps-iex`、`ps-download`、`dyn-eval`、`sched-persist`、`svc-install`、`enc-archive` 等。正常工具天天用。
+- **指标**是「为什么要这么干」——`av-tamper`、`cred-theft`、`ransom`、`b64-blob`、`keylog`、`uac-bypass` 等。
+
+同一个文件里两类都命中，能力类升一级：那是在凑攻击链。只有能力没有指标，降一级并在 `notes` 里说明；只有指标照原样。降级不会把东西变安全——`script` / `binary` / `archive` 仍然至少 `REVIEW`，杀软报毒仍然一票 `BLOCK`。
+
 ## 规则看不到的
 
 - **编译后的逻辑**：规则匹配文本。加壳二进制、或者第二阶段才解码的脚本，除了一个 `b64-blob` 提示，什么也给不了你。

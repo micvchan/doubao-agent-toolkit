@@ -32,6 +32,15 @@ The full per-rule notes, including the false-positive boundaries, live in [`refe
 
 `net-raw` (hard-coded `ip:port`, `.onion`, `pastebin.com`, `transfer.sh`, `tmpfiles.org`), `hidden-attr` (`attrib +h +s`), `enc-archive` (password-protected 7z / `ZipFile` password), `sh-redirect` (`> /etc/cron`, `authorized_keys`).
 
+## Capability is not the same as intent
+
+The same 23 rules read as two kinds:
+
+- **Capability** — what the code *can* do: `ps-iex`, `ps-download`, `dyn-eval`, `sched-persist`, `svc-install`, `enc-archive` and friends. Ordinary tools use these every day.
+- **Indicator** — *why* it would: `av-tamper`, `cred-theft`, `ransom`, `b64-blob`, `keylog`, `uac-bypass` and friends.
+
+Both kinds in one file: the capability hits step up a level, because that is what assembling a chain looks like. Capability without any indicator: step down one level, and say so in `notes`. Indicator alone: unchanged. A step down never makes anything safe — `script` / `binary` / `archive` still land on `REVIEW` at minimum, and an antivirus verdict still vetoes with `BLOCK`.
+
 ## What the rules cannot see
 
 - **Compiled logic.** A rule matches text. A packed binary, or a script whose payload is decoded at runtime past the first stage, gives you nothing but a `b64-blob` hint.

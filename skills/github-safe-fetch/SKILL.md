@@ -62,6 +62,7 @@ python "$S" report <条目>                 # 一个条目整理成结论：来�
 python "$S" report <条目> --out notes.md --markdown  # 直接写成可粘贴的 Markdown
 python "$S" scan <条目|任意本地路径>       # 重扫
 python "$S" scan <条目|任意本地路径> --vt  # 顺带查一次 VirusTotal（只发哈希，需要自备 key）
+python "$S" scan <条目|任意本地路径> --sarif out.sarif  # 另存 SARIF 2.1.0，可上传 GitHub code scanning
 python "$S" list                          # 看隔离区里有什么、占多少空间、哪些过期
 python "$S" purge --all                   # 清理（会回读验证，删不掉会如实报 failed）
 python "$S" purge --expired               # 只清过期的条目

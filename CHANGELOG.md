@@ -4,6 +4,26 @@ Newest first. Format follows Keep a Changelog; versions follow SemVer.
 
 [中文](CHANGELOG.zh-CN.md)
 
+## [0.8.0] - 2026-12-02
+
+Three things: lay the neighbouring tools out honestly, judge an attack chain instead of single hits, and let the result reach GitHub's code scanning page.
+
+### Added
+
+- **`scan --sarif out.sarif`** emits SARIF 2.1.0: rule ids, `error` / `warning` / `note` levels, relative URIs, ready for `upload-sarif`. CLI only — no new MCP tool, still 15. The version is not copied into the SARIF: `driver.version` is written only when the caller passes one.
+- **`scanner.correlate()`** splits the rules into *capability* (what the code can do) and *indicator* (why it would). Both kinds in one file: the capability hits step up a level. Capability only: step down one level and say so in `notes`. Indicator only: unchanged. `scan` and `diff` both use it.
+- **README gains a "Related work" section in both languages**: Snyk `agent-scan`, Tencent `AI-Infra-Guard`, Cisco `mcp-scanner`, DataDog `guarddog`, AgentRisk, `sigil`, `agent-preflight`, with the overlap and the difference stated. Known limitations gains two entries: rule depth, and the missing rug-pull and package-ecosystem layers.
+
+### Fixed
+
+- **`scan <absolute path>` was treated as a sandbox item id** and tried to read its `manifest.json`, failing with "not a valid sandbox item". `sandbox_root()/items/<absolute path>` collapses to the absolute path inside `Path`, so any local directory fell into the item branch. Only a bare name is an item now.
+
+### Notes
+
+- **Verdicts did not get looser.** The step down only turns `BLOCK` into `REVIEW`: `script` / `binary` / `archive` still land on `REVIEW` at minimum, the antivirus verdict still vetoes, and the step up only moves static severities.
+- Verified here: `tests/offline.py` (two new checks — correlation and sarif, the latter through a real CLI call), `tests/smoke.py`, MCP `--selftest`; plus a scan of this repo's 400 files, `REVIEW`, no promotions and no false downgrades.
+- Untouched: MCP tool count (15), quarantine layout, VirusTotal behaviour.
+
 ## [0.7.1] - 2026-12-02
 
 Three handlers that could never fire, found by asking the code the question in that screenshot: is this defence, or the appearance of it?

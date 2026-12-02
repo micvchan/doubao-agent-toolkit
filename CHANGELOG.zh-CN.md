@@ -4,6 +4,26 @@
 
 [English](CHANGELOG.md)
 
+## [0.8.0] - 2026-12-02
+
+三件事：把同类工具摊开写清楚、把判定从「单点命中」改成「看攻击链」、让结果能交给 GitHub 的扫描页。
+
+### 新增
+
+- **`scan --sarif out.sarif`** 输出 SARIF 2.1.0：规则 id、`error` / `warning` / `note` 级别、相对 URI，可直接 `upload-sarif`。只在 CLI 上，不加 MCP 工具（仍是 15 个）。版本号不在 SARIF 里另抄一份：`driver.version` 只有调用方明确传才写。
+- **`scanner.correlate()`**：把规则分成「能力」（这段代码能干什么）与「威胁指标」（为什么要干）。同一文件两类都命中 → 能力类升一级；只有能力 → 降一级并在 `notes` 里说明；只有指标 → 原样。`scan` 与 `diff` 都走这套。
+- **README 双语新增「和同类工具是什么关系」**：列出 Snyk `agent-scan`、腾讯 `AI-Infra-Guard`、Cisco `mcp-scanner`、DataDog `guarddog`、AgentRisk、`sigil`、`agent-preflight`，写清重叠与差异。已知限制补两条：规则深度、没有 rug-pull 与包生态扫描。
+
+### 修复
+
+- **`scan <绝对路径>` 会被当成隔离区条目名**去读 `manifest.json`，报「不是有效沙箱条目」。原因是 `sandbox_root()/items/<绝对路径>` 在 `Path` 里会被直接吃掉，于是本地任意目录都落进条目分支。现在只有裸名字才当条目。
+
+### 说明
+
+- **判定没有变宽松。** 降级只影响 `BLOCK → REVIEW`：`script` / `binary` / `archive` 仍然至少是 `REVIEW`。杀软结论照旧一票否决，升级也只在静态档位上动。
+- 本机验过：`tests/offline.py`（新增 correlation、sarif 两段，含一次真实 CLI 调用）、`tests/smoke.py`、MCP `--selftest`；另外扫了本仓库 400 个文件，`REVIEW`，没有关联升级、没有误降级。
+- 没动：MCP 工具数（15）、隔离区格式、VirusTotal 行为。
+
 ## [0.7.1] - 2026-12-02
 
 三个永远不可能执行的兜底。找法就是拿那张截图的问题问代码：这是防御，还是防御的样子？

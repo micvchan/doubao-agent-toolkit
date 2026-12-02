@@ -27,13 +27,37 @@ Agent 很擅长「把这个 release 下下来跑一下」。而这台机器被�
 
 这个仓库的立场是：只要把「能读什么」和「能跑什么」分开，便捷和安全不是二选一。
 
+## 和同类工具是什么关系
+
+这块不是空白。过去一年「装之前先看一眼」的工具冒出来不少，把它们放在一起看更诚实：
+
+| 工具 | 它管的是什么 | 和我们的重叠 |
+| --- | --- | --- |
+| [Snyk `agent-scan`](https://github.com/snyk/agent-scan) | 扫 AI agent、MCP server、agent skill 的安全问题 | 检测面比我们宽，已经是成熟产品 |
+| [腾讯 `AI-Infra-Guard`](https://github.com/Tencent/AI-Infra-Guard) | Agent / Skills / MCP 扫描与提示注入红队 | 覆盖 skills，含 MCP 与 prompt injection |
+| [Cisco `mcp-scanner`](https://github.com/cisco-ai-defense/mcp-scanner) | 扫 MCP server 的威胁与风险 | 与我们的静态体检部分重合 |
+| [DataDog `guarddog`](https://github.com/DataDog/guarddog) | YARA + Semgrep 扫 PyPI / npm / Go / Rust / GitHub Actions 的恶意包 | **规则深度远在我们之上**；我们的「能力 + 指标」关联就是从它学的 |
+| [AgentRisk](https://github.com/Renga154/agentrisk) | 零执行预检，输入可以是 GitHub URL、npm 包、tarball | 定位几乎相同，但项目很新、很小 |
+| [`sigil`](https://www.npmjs.com/package/@reece_nomark/sigil) | 隔离区优先，六阶段扫描，按分给结论 | 同样隔离区优先、同样分级结论 |
+| [`agent-preflight`](https://www.npmjs.com/package/@sinouw/agent-preflight) | 装前检查 MCP / 插件 / skill / hook，锁定义防 rug-pull，可输出 SARIF | 它有的 rug-pull 检测我们还没有 |
+
+它们大多做的是「安检仪」：判断这个东西能不能装，判完就结束。
+
+我们多做两件事，也是这两件事让我们值得单独存在：
+
+1. **寄存处。** 取回来的东西要一直待在隔离区：有 manifest、有 TTL、有总量上限和淘汰规则、有 sha256 钉死的摘要；只有 `PASS` 且没过期才允许 `export`，出库时补打 Mark-of-the-Web。AI 取东西不是一次性的动作，总得有人管它什么时候过期、占多少地方、谁还能动。
+2. **可证明不执行。** `tests/smoke.py` 会扫自己所有源码，禁止出现 `eval(`、`exec(`、`os.system(` 这些串。别人通常在 README 里写一句「我们不会执行」，我们把这句话变成了会红的测试。
+
+所以定位说清楚：**安检仪的深度我们不是最好的，我们做的是安检仪 + 寄存处 + 出库登记。**
+
 ## `github-safe-fetch` 能干什么
 
 | 能力 | 做法 |
 | --- | --- |
 | 浏览仓库 | `search` / `repo` / `tree` / `read` / `releases`，只走 API，不落盘 |
 | 下载任何东西 | `fetch` → 统一进隔离区，限大小、记 sha256 |
-| 体检 | 23 条静态规则 + 压缩包清单检查（不解压） |
+| 体检 | 23 条静态规则 + 压缩包清单检查（不解压）；再做一次「能力 / 指标」关联：两类命中同现才升级，只有能力就降一级 |
+| 报告 | `scan --sarif out.sarif` 另存 SARIF 2.1.0，可直接上传到 GitHub code scanning |
 | 杀毒 | 优先卡巴斯基 `avp.com`，Defender 兜底 |
 | 隔离 | 打 Mark-of-the-Web、域名白名单、代码里没有任何执行路径 |
 | 结论 | `PASS` / `REVIEW` / `BLOCK`，并给出人话理由 |
@@ -206,6 +230,8 @@ python tests/smoke.py
 - 豆包自己的 AppData 目录拒绝删除文件，所以隔离区放在外面，`purge` 每次都会回读验证，删不掉就报 `failed`。
 - 同一棵树导致安装只能覆盖不能删。如果你是从 0.1.0 升上来的，可能残留一个嵌套的 `github-safe-fetch\github-safe-fetch` 副本；它是惰性的，需要手动删。
 - 匿名访问 GitHub 只有 60 次/小时，搜索多的场景建议设 `GH_TOKEN`。
+- 静态规则只有 23 条，比 [GuardDog](https://github.com/DataDog/guarddog) 的 YARA + Semgrep 规则库浅得多：真实恶意样本上，我们主要靠杀软兜底，不靠规则。
+- 没有 rug-pull 检测（「今天干净、明天改成恶意」），也没有包生态层扫描（lockfile 对比、全量 typosquat 数据）。这两块 [`agent-preflight`](https://www.npmjs.com/package/@sinouw/agent-preflight) 和 [`pkgbouncer`](https://www.npmjs.com/package/pkgbouncer) 做得比我们好。
 
 ## 目录结构
 

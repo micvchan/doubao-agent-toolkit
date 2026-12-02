@@ -46,6 +46,25 @@
 
 `net-raw` 硬编码 IP/暗网地址、`hidden-attr` 设置隐藏属性、`enc-archive` 带密码压缩、`sh-redirect` 改 `authorized_keys`/cron。
 
+## 能力与指标：先看它能不能干，再看它想不想干
+
+23 条规则分成两类，判定时按文件算一次关联（`scanner.correlate()`）：
+
+- **能力**（capability）：`ps-iex`、`ps-download`、`ps-hidden`、`lolbin`、`sched-persist`、`reg-run`、`wmi-persist`、`svc-install`、`dyn-eval`、`enc-archive`。这些只说明「这段代码能执行、能联网、能持久化」，正常工具天天用。
+- **指标**（indicator）：其余规则，`av-tamper`、`cred-theft`、`ransom`、`download-exec`、`b64-blob`、`net-raw` 等。这些是在说「为什么要这么干」。
+
+三种组合：
+
+| 同一文件里 | 结果 |
+| --- | --- |
+| 能力 + 指标都有 | 能力类命中**升一级**（凑成攻击链） |
+| 只有能力 | **降一级**，`notes` 里写明「只有能力特征、没有威胁指标」 |
+| 只有指标 | 原样保留 |
+
+降一级不会把东西变安全：`script` / `binary` / `archive` 仍然至少 `REVIEW`，杀软报毒仍然一票 `BLOCK`。它的作用是别让「源码里有 `subprocess`」这类正常写法直接吃 `BLOCK`。
+
+思路借自 [GuardDog](https://github.com/DataDog/guarddog)：单独看能力会误报，单独看指标也会误报，两个出现在同一个文件里才算真的在凑攻击链。
+
 ## 杀毒引擎怎么参与判定
 
 本机首选卡巴斯基 `avp.com`（`Kaspersky Lab\Kaspersky <版本>\avp.com`），Defender 只做兜底。

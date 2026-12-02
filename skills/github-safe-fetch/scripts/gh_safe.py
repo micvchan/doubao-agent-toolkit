@@ -515,6 +515,8 @@ def cmd_diff(args):
         patch = f.get("patch") or ""
         pairs = _patch_added_lines(patch) if patch else []
         hits = scanner.scan_added_lines(pairs) if pairs else []
+        # 按文件做「能力 + 指标」关联：同一个文件里两类都出现才升级，只有能力就降一级
+        hits, corr = scanner.correlate(hits)
         for h in hits:
             h["path"] = path
         all_hits.extend(hits)
@@ -530,6 +532,7 @@ def cmd_diff(args):
             "risk": scanner.classify(path)["risk"],
             # patch 缺失 = 二进制文件或改动过大，GitHub 不给文本，静态就没得看
             "patch_missing": bool(f.get("changes")) and not patch,
+            "correlation": corr if corr.get("mode") != "none" else None,
             "findings": hits,
         }
         if not args.no_patch and patch:
@@ -813,11 +816,24 @@ def _vt_block(args, sha256: str):
     return res
 
 
+def _write_sarif(res: dict, dest: str, base=None):
+    """把已有判定结果另存一份 SARIF 2.1.0。只转格式，不改判定。"""
+    payload = scanner.to_sarif(res, base=str(base) if base else None)
+    p = Path(dest).expanduser()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"path": str(p), "results": len(payload["runs"][0]["results"])}
+
+
 def cmd_scan(args):
-    if args.target and (Path(args.target).is_dir() and (Path(args.target) / "manifest.json").is_file()):
-        item = Path(args.target)
-    elif args.target and (sandbox_root() / "items" / args.target).is_dir():
-        item = sandbox_root() / "items" / args.target
+    arg = args.target or ""
+    # 只有「裸名字」才可能是隔离区条目：绝对路径拼进 sandbox_root()/items 会被 Path 直接吃掉，
+    # 于是任意一个本地绝对路径都会被当成条目去读 manifest.json（读不到就报条目无效）。
+    plain_name = bool(arg) and Path(arg).name == arg and not Path(arg).drive
+    if plain_name and (Path(arg).is_dir() and (Path(arg) / "manifest.json").is_file()):
+        item = Path(arg)
+    elif plain_name and (sandbox_root() / "items" / arg).is_dir():
+        item = sandbox_root() / "items" / arg
     else:
         target = Path(args.target)
         if not target.exists():
@@ -827,7 +843,8 @@ def cmd_scan(args):
             local_vt = _vt_block(args, hashlib.sha256(target.read_bytes()).hexdigest())
             if local_vt:
                 res["vt"] = local_vt
-        out({"ok": True, **res})
+        extra = {"sarif": _write_sarif(res, args.sarif, target)} if getattr(args, "sarif", None) else {}
+        out({"ok": True, **res, **extra})
     man = get_manifest(item)
     res = scanner.scan_path(item / "files", use_av=not args.no_av)
     vt_res = _vt_block(args, (man.get("sha256") or "")) if man.get("sha256") else None
@@ -839,6 +856,8 @@ def cmd_scan(args):
     man["av"] = res["av"]
     put_manifest(item, man)
     extra = {"vt": res["vt"]} if res.get("vt") else {}
+    if getattr(args, "sarif", None):
+        extra["sarif"] = _write_sarif(res, args.sarif, item / "files")
     out({"ok": True, "item_id": item.name, "verdict": res["verdict"], **{k: res[k] for k in ("risk_kinds", "av", "notes", "top_severity")}, **extra,
          "findings": [{"rule": f["rule"], "severity": f["severity"], "note": f["note"], "sample": f["sample"]}
                       for r in res["files"] for f in r["findings"]][:20]})
@@ -1383,6 +1402,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("scan", parents=[common], help="重扫条目或任意本地路径")
     s.add_argument("target")
     s.add_argument("--no-av", "--no-defender", dest="no_av", action="store_true", help="跳过杀毒引擎，只做静态体检")
+    s.add_argument("--sarif", default=None,
+                   help="另存一份 SARIF 2.1.0（如 scan.json.sarif），可直接上传到 GitHub code scanning")
     _add_vt_flags(s)
     s.set_defaults(func=cmd_scan)
 

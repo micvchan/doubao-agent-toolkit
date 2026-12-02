@@ -27,13 +27,37 @@ Agents are very good at "just download that release and run it". That is also ex
 
 This repo takes the position that convenience and safety are not a trade-off if you separate **what you can read** from **what can run**.
 
+## Related work
+
+This space is not empty. Quite a few "look before you install" tools appeared in the last year, and they are worth reading side by side with this one:
+
+| Tool | What it covers | Where it overlaps |
+| --- | --- | --- |
+| [Snyk `agent-scan`](https://github.com/snyk/agent-scan) | Security scanning for AI agents, MCP servers and agent skills | Broader detection than ours, and a mature product |
+| [Tencent `AI-Infra-Guard`](https://github.com/Tencent/AI-Infra-Guard) | Agent / Skills / MCP scanning plus prompt-injection red teaming | Covers skills, MCP and prompt injection |
+| [Cisco `mcp-scanner`](https://github.com/cisco-ai-defense/mcp-scanner) | Threat and risk scanning for MCP servers | Overlaps with our static pass |
+| [DataDog `guarddog`](https://github.com/DataDog/guarddog) | YARA + Semgrep scanning of malicious PyPI / npm / Go / Rust / GitHub Actions packages | **Far deeper rules than ours**; our capability-plus-indicator correlation was learned from it |
+| [AgentRisk](https://github.com/Renga154/agentrisk) | Zero-execution preflight for GitHub URLs, npm packages and tarballs | Almost the same pitch, but a very new and very small project |
+| [`sigil`](https://www.npmjs.com/package/@reece_nomark/sigil) | Quarantine-first, six phases, scored verdict | Same quarantine-first stance, same graded verdicts |
+| [`agent-preflight`](https://www.npmjs.com/package/@sinouw/agent-preflight) | Pre-install checks for MCP, plugins, skills and hooks; definition locking against rug pulls; SARIF output | The rug-pull detection it has, we do not |
+
+Most of them are a **scanner**: decide whether this thing may be installed, then stop.
+
+We do two things on top, and those are the reason this repo exists separately:
+
+1. **A coat check.** What you fetched stays in the quarantine: a manifest, a TTL, a size cap with eviction rules, digests pinned by sha256. Only `PASS` and unexpired items may be `export`ed, and they leave with Mark-of-the-Web attached. An agent's fetch is not a one-off action; something has to own when it expires, how much room it takes, and who may still touch it.
+2. **Provably no execution.** `tests/smoke.py` scans our own source and forbids strings like `eval(`, `exec(` and `os.system(`. Others write "we never execute" in a README; we turned that sentence into a test that goes red.
+
+So the positioning is plain: **on scanner depth we are not the best. What we build is scanner + coat check + exit log.**
+
 ## What `github-safe-fetch` does
 
 | Capability | How |
 | --- | --- |
 | Browse GitHub | `search` / `repo` / `tree` / `read` / `releases`, API only, nothing touches disk |
 | Download anything | `fetch` → one quarantine directory, size-capped, hash recorded |
-| Inspection | 23 static rules + archive listing without extraction |
+| Inspection | 23 static rules + archive listing without extraction; a capability/indicator pass promotes a file only when both kinds of hit appear together, and steps a capability-only hit down one level |
+| Report | `scan --sarif out.sarif` writes SARIF 2.1.0, ready to upload to GitHub code scanning |
 | Virus scan | Kaspersky `avp.com` first, Windows Defender as fallback |
 | Containment | Mark-of-the-Web tagging, domain whitelist, no execution path in the code |
 | Honest verdict | `PASS` / `REVIEW` / `BLOCK`, with the reason spelled out |
@@ -209,6 +233,8 @@ This is a bilingual repo: every user-facing doc exists in English and Chinese, a
 - Doubao's own AppData tree rejects file deletion, so the quarantine lives outside it and `purge` verifies every removal instead of claiming success.
 - The same tree makes installers overwrite-only. If you upgraded over 0.1.0, a nested `github-safe-fetch\github-safe-fetch` copy may be left behind; it is inert, and you have to delete it by hand.
 - Anonymous GitHub access is limited to 60 requests/hour; search-heavy sessions should set `GH_TOKEN`.
+- 23 static rules is shallow next to [GuardDog](https://github.com/DataDog/guarddog)'s YARA + Semgrep library: on real malware samples we lean on the antivirus engine, not on our rules.
+- No rug-pull detection ("clean today, malicious tomorrow") and no package-ecosystem layer (lockfile diffing, full typosquat data). [`agent-preflight`](https://www.npmjs.com/package/@sinouw/agent-preflight) and [`pkgbouncer`](https://www.npmjs.com/package/pkgbouncer) do both better than we do.
 
 ## Layout
 

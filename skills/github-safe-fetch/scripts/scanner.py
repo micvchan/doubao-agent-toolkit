@@ -87,6 +87,62 @@ RULES = [
 
 _DOUBLE_EXT = re.compile(r"(?i)\.(pdf|docx?|xlsx?|pptx?|jpg|jpeg|png|txt|csv|mp4|zip|rar|7z)\.(exe|scr|com|pif|bat|cmd|js|vbs|lnk|hta|jar)$")
 
+# 规则分两类。能力（capability）= 这段代码能干什么；指标（indicator）= 为什么要干。
+# 分开的理由很实际：`subprocess.run` 能跑命令，但它是每个工具都有的东西；
+# 只有「能力」和「指标」出现在同一个文件里，才说明它打算干什么坏事。
+# 单看能力就判高危，会把所有正常脚本都判成恶意；单看指标又容易误报。
+CAPABILITY_RULES = {
+    "ps-iex", "ps-download", "ps-hidden", "lolbin", "sched-persist",
+    "reg-run", "wmi-persist", "svc-install", "dyn-eval", "enc-archive",
+}
+INDICATOR_RULES = {
+    "ps-encoded", "ps-bypass", "av-tamper", "download-exec", "ransom",
+    "cred-theft", "keylog", "destructive", "uac-bypass", "b64-blob",
+    "net-raw", "hidden-attr", "sh-redirect",
+}
+
+_SEV_ORDER = ["low", "medium", "high", "critical"]
+
+
+def _step(severity: str, delta: int) -> str:
+    if severity not in _SEV_ORDER:
+        return severity
+    i = _SEV_ORDER.index(severity) + delta
+    return _SEV_ORDER[max(0, min(len(_SEV_ORDER) - 1, i))]
+
+
+def correlate(hits: list) -> tuple:
+    """按「能力 + 指标」重算严重度，返回 (hits, summary)。
+
+    同一文件里两类都命中：升级一级（真的在凑攻击链）。
+    只有能力没有指标：降一级，并说明为什么降（不能因为能执行就判死）。
+    只有指标：原样保留。
+    """
+    caps = [h for h in hits if h.get("rule") in CAPABILITY_RULES]
+    inds = [h for h in hits if h.get("rule") in INDICATOR_RULES]
+    if not hits:
+        return [], {"mode": "none", "capability": 0, "indicator": 0}
+
+    if caps and inds:
+        for h in hits:
+            if h.get("rule") in CAPABILITY_RULES:
+                h["severity"] = _step(h["severity"], +1)
+                h["correlation"] = "escalated"
+        summary = {"mode": "chain", "capability": len(caps), "indicator": len(inds),
+                   "note": "能力与威胁指标同时命中：按攻击链升级一级"}
+    elif caps:
+        for h in caps:
+            h["severity"] = _step(h["severity"], -1)
+            h["correlation"] = "downgraded"
+        summary = {"mode": "capability-only", "capability": len(caps), "indicator": 0,
+                   "note": "只有能力特征、没有威胁指标：降一级，仍需人工复核"}
+    else:
+        summary = {"mode": "indicator-only", "capability": 0, "indicator": len(inds),
+                   "note": "只有威胁指标：按原档位"}
+
+    hits.sort(key=lambda x: _SEV_ORDER[::-1].index(x["severity"]) if x["severity"] in _SEV_ORDER else 9)
+    return hits, summary
+
 
 def classify(name: str) -> dict:
     """按文件名给出风险档位。"""
@@ -420,7 +476,7 @@ def scan_path(path: Path, use_av: bool = True) -> dict:
     for p in files:
         cls = classify(p.name)
         rep = {"path": str(p), "size": p.stat().st_size, "risk": cls["risk"], "ext": cls["ext"],
-               "reason": cls["reason"], "findings": [], "archive": None}
+               "reason": cls["reason"], "findings": [], "correlation": None, "archive": None}
         try:
             rep["sha256"] = sha256_file(p)
         except Exception:
@@ -452,7 +508,7 @@ def scan_path(path: Path, use_av: bool = True) -> dict:
                                         "note": "包内含可执行文件，解包后切勿运行", "sample": ", ".join(af)})
         elif blob and (cls["risk"] in ("data", "script", "unknown") or _looks_text(blob)):
             text = blob.decode("utf-8", "replace") if _looks_text(blob) else blob.decode("latin-1", "replace")
-            rep["findings"] = text_findings(text)
+            rep["findings"], rep["correlation"] = correlate(text_findings(text))
         elif cls["risk"] == "binary":
             rep["findings"] = [{"rule": "binary-blob", "severity": "medium", "count": 1,
                                 "note": "二进制无法静态读懂，只能依赖杀毒引擎与隔离运行", "sample": ""}]
@@ -492,17 +548,92 @@ def scan_path(path: Path, use_av: bool = True) -> dict:
     if risks & {"binary", "script"}:
         notes.append("运行可执行文件/脚本即等于把本机交给作者，务必先确认来源与用途")
 
+    chains = [r for r in file_reports if (r.get("correlation") or {}).get("mode") == "chain"]
+    cap_only = [r for r in file_reports if (r.get("correlation") or {}).get("mode") == "capability-only"]
+    if chains:
+        notes.append(f"{len(chains)} 个文件同时命中能力与威胁指标，按攻击链升级了一级（{os.path.basename(chains[0]['path'])} 等）")
+    if cap_only:
+        notes.append(f"{len(cap_only)} 个文件只有能力特征、没有威胁指标，已各自降一级（{os.path.basename(cap_only[0]['path'])} 等）："
+                     "这是『不因为它能执行就判死』，并不等于安全，仍需人工看一眼")
+
     return {
         "verdict": verdict,
         "top_severity": top_sev,
         "target": str(path),
         "file_count": len(file_reports),
         "risk_kinds": sorted(risks),
+        "correlation": {"chain": len(chains), "capability_only": len(cap_only)},
         "av": av_status,
         "vanished": vanished,
         "notes": notes,
         "files": file_reports[:40],
         "files_truncated": len(file_reports) > 40,
+    }
+
+
+_SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note"}
+
+
+def to_sarif(result: dict, version: str = "", base: str | None = None) -> dict:
+    """把 scan_path 的结果翻成 SARIF 2.1.0。
+
+    只做格式转换：不重新判定、不改严重度、不补新发现。
+    GitHub code scanning 要相对 URI，所以路径相对 base（默认扫描目标）算；
+    落在 base 之外的，只留文件名，免得把本机绝对路径写进公开的告警里。
+    """
+    root = Path(base or result.get("target") or ".").resolve()
+    if root.is_file():
+        root = root.parent
+
+    def uri(p: str) -> str:
+        try:
+            return Path(p).resolve().relative_to(root).as_posix()
+        except (ValueError, OSError):
+            return Path(p).name
+
+    rules, rows = {}, []
+    for rep in result.get("files") or []:
+        for f in rep.get("findings") or []:
+            rid = f.get("rule") or "unknown"
+            if rid not in rules:
+                rules[rid] = {
+                    "id": rid,
+                    "shortDescription": {"text": f.get("note") or rid},
+                    "defaultConfiguration": {"level": _SARIF_LEVEL.get(f.get("severity"), "warning")},
+                    "properties": {"category": "capability" if rid in CAPABILITY_RULES else "indicator"},
+                }
+            msg = f.get("note") or rid
+            if f.get("sample"):
+                msg = f"{msg}: {f['sample']}"
+            row = {
+                "ruleId": rid,
+                "level": _SARIF_LEVEL.get(f.get("severity"), "warning"),
+                "message": {"text": msg},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": uri(rep.get("path") or "")}}}],
+                "properties": {"severity": f.get("severity"), "count": f.get("count", 1)},
+            }
+            if f.get("correlation"):
+                row["properties"]["correlation"] = f["correlation"]
+            rows.append(row)
+
+    driver = {
+        "name": "github-safe-fetch",
+        "informationUri": "https://github.com/micvchan/doubao-agent-toolkit",
+        "rules": list(rules.values()),
+    }
+    if version:
+        # 只有调用方明确给了版本才写：版本号只留一处（mcp_server.VERSION），不在这里再抄一遍
+        driver["version"] = version
+
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": driver},
+            "properties": {"verdict": result.get("verdict"),
+                           "av": (result.get("av") or {}).get("status")},
+            "results": rows,
+        }],
     }
 
 
