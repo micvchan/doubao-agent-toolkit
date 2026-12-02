@@ -34,6 +34,7 @@ An agent asked to "install that tool from GitHub" will happily download an unsig
 | `skills/github-safe-fetch/scripts/ghapi.py` | transport: REST first, `gh` fallback, token resolution |
 | `skills/github-safe-fetch/scripts/mcp_server.py` | stdio MCP server, forwards to the CLI |
 | `skills/github-safe-fetch/scripts/scanner.py` | static rules + Kaspersky / Defender integration |
+| `skills/github-safe-fetch/scripts/deps.py` | reads a diff for dependency-manifest changes (added, replaced, loosened, non-official source) |
 | `integrations/` | per-host adapters and the installer |
 | `tests/offline.py` | the network-free half of the smoke test; what CI runs |
 

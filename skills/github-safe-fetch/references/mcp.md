@@ -26,10 +26,10 @@ MCP 层**不实现任何安全逻辑**。15 个工具全部以子进程方式转
 | --- | --- | --- |
 | `github_doctor` | 读 | 隔离区位置、当前传输通道与配额、可用杀毒引擎 |
 | `github_search_repos` | 读 | 搜索仓库，不落盘 |
-| `github_repo_info` | 读 | 仓库概览，可选带 README 与静态命中 |
+| `github_repo_info` | 读 | 仓库概览，可选带 README 与静态命中；改名/转移会返回 `renamed` 与 `moved_to` |
 | `github_list_tree` | 读 | 目录树，每个文件带风险档 |
 | `github_read_file` | 读 | 远程读文本文件，不落盘；二进制与压缩包被拒 |
-| `github_read_diff` | 读 | PR / 提交 / 两次提交之间改了什么，只扫新增行并给 verdict |
+| `github_read_diff` | 读 | PR / 提交 / 两次提交之间改了什么，只扫新增行并给 verdict；同时列出依赖清单变动（新增、改版本、换名、非官方源） |
 | `github_list_releases` | 读 | release 与附件，附件已标风险档 |
 | `github_download` | 落沙箱 | 下载到隔离区并体检，返回 `PASS`/`REVIEW`/`BLOCK` |
 | `github_inspect_archive` | 读 | 压缩包清单体检，不解包 |
@@ -44,7 +44,7 @@ MCP 层**不实现任何安全逻辑**。15 个工具全部以子进程方式转
 
 `github_read_diff` 也属于只读那一档：它只取 GitHub 的 diff 文本，在内存里对**新增行**跑一遍下载体检用的同一套规则（`curl \| sh`、`Add-MpPreference`、`schtasks` 等），返回 `verdict` 与命中行号。用来回答「这次更新安不安全」，而不是「这个文件有没有毒」。
 
-`github_download` 另有两个参数：`sha256` 钉死期望摘要（不符即 `BLOCK`，文件被删，不做体检），`ttl_minutes` 设隔离区保留时长（默认 1440，`0` = 不过期）。`github_read_diff` 的 `require_signature` 把「提交未验签」从备注变成闸门：存在未验签提交时判定至少 `REVIEW`。
+`github_download` 另有两个参数：`sha256` 钉死期望摘要（不符即 `BLOCK`，文件被删，不做体检），`ttl_minutes` 设隔离区保留时长（默认 1440，`0` = 不过期）。`github_read_diff` 的 `require_signature` 把「提交未验签」从备注变成闸门：存在未验签提交时判定至少 `REVIEW`；`strict_deps` 同理，把「依赖换名 / 非官方源」变成闸门。
 
 ## 客户端配置
 

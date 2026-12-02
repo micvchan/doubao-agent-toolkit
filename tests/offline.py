@@ -51,8 +51,54 @@ def check_diff_mapping():
     print("[ok] diff · added-line mapping · deleted lines ignored · AV tampering pinned to line 3")
 
 
+def check_deps():
+    """依赖清单：换名能被抓到、官方源不误报、钉死的版本被放宽要看得见。"""
+    import deps  # noqa: E402
+
+    npm = (
+        "@@ -10,7 +10,8 @@\n"
+        '   "dependencies": {\n'
+        '-    "requests": "2.31.0",\n'
+        '-    "lodash": "^4.17.21"\n'
+        '+    "requestz": "2.31.0",\n'
+        '+    "lodash": "^4.17.21",\n'
+        '+    "left-pad": "1.3.0"\n'
+        "   }\n"
+    )
+    req = (
+        "@@ -1,3 +1,4 @@\n"
+        "-httpx==0.27.0\n"
+        "+httpx>=0.24\n"
+        "+--index-url https://mirror.example.com/simple\n"
+        "+numpy==1.26.4\n"
+    )
+    res = deps.analyze([("package.json", npm), ("requirements.txt", req)])
+
+    names = {e["name"] for e in res["added"]}
+    assert {"requestz", "left-pad", "numpy"} <= names, names
+    assert "lodash" not in names, "版本没变就不该算新增"
+    assert {e["name"] for e in res["removed"]} == {"requests"}, res["removed"]
+
+    looks = {s["to"]: s["from"] for s in res["suspicious"]}
+    assert looks.get("requestz") == "requests", res["suspicious"]
+
+    hosts = {r["host"] for r in res["registries"]}
+    assert "mirror.example.com" in hosts, hosts
+    assert not any(h in deps.OFFICIAL_HOSTS for h in hosts), hosts
+
+    loosened = [c["name"] for c in res["pin_loosened"]]
+    assert "httpx" in loosened, res["pin_loosened"]
+
+    assert res["manifests"] == ["package.json", "requirements.txt"], res["manifests"]
+    assert deps.summarize(res), "有改动就该有人话摘要"
+    empty = deps.analyze([("src/main.py", "@@ -1 +1 @@\n+a = 1\n")])
+    assert not empty["manifests"] and not deps.summarize(empty)
+    print("[ok] deps · typosquat 换名 / 非官方源 / 放宽固定版本 都能抓到，源码文件不误判")
+
+
 if __name__ == "__main__":
     smoke.check_invariants()
     smoke.check_integrations()
     check_diff_mapping()
+    check_deps()
     print("offline ok")

@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 PROTOCOL = "2025-06-18"
 CORPUS_PROTOCOL = ("2024-11-05", "2025-03-26", "2025-06-18")
 SCRIPT = Path(__file__).resolve().parent / "gh_safe.py"
@@ -87,6 +87,8 @@ def _build_diff(a):
         argv.append("--no-patch")
     if a.get("require_signature"):
         argv.append("--require-signature")
+    if a.get("strict_deps"):
+        argv.append("--strict-deps")
     return argv
 
 
@@ -169,6 +171,8 @@ TOOLS = [
                       "description": "false = findings and stats only, no patch text"},
             "require_signature": {"type": "boolean", "default": False,
                                   "description": "every commit must be signature-verified, else verdict is at least REVIEW"},
+            "strict_deps": {"type": "boolean", "default": False,
+                            "description": "treat a look-alike dependency swap or a non-official registry as a gate: verdict at least REVIEW"},
         },
         ["repo"],
         _build_diff,

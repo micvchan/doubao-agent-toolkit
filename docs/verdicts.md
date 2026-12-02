@@ -34,3 +34,9 @@ Binary files, generated files, and diffs beyond the character budget have no pat
 A **digest mismatch** is the one case where the file is destroyed before any scan runs. `fetch --sha256 …` (or a release asset with a GitHub-reported digest) states what the bytes *should* be; if the download is not that, it is deleted, `verdict` is `BLOCK`, and `risk_kinds` carries `digest-mismatch`. Scanning would be theatre: the findings would describe some file you never asked for.
 
 An **expired quarantine item** is refused at `export` with an error code, not a verdict. A verdict from an hour ago describes evidence that has since aged out; the honest move is to fetch again. `scan` still works on expired items — reading a stale local file changes nothing outside the sandbox.
+
+## A dependency swap is not a finding
+
+`diff` reports manifest changes as data rather than as a rule hit: a package that appeared, a pinned version that was loosened into a range, a name that sits one edit away from the name it replaced. None of it moves the verdict unless `--strict-deps` is passed — a genuine refactor and a typosquat are the same two lines of text to a parser.
+
+What the list buys you is the sentence that would otherwise never be written: *this update also adds two packages nobody has heard of.* A `PASS` produced without reading `dependencies` is a verdict about code that runs, not about code that gets pulled in.

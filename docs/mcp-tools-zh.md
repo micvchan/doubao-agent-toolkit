@@ -17,13 +17,15 @@ title: MCP 工具
 | --- | --- | --- |
 | `github_doctor` | — | 传输方式、令牌来源、剩余配额、杀软引擎 |
 | `github_search_repos` | `query`、`limit` | 仓库列表 |
-| `github_repo_info` | `repo`、`readme` | 元信息，可选 README |
+| `github_repo_info` | `repo`、`readme` | 元信息，可选 README；仓库改名/转移时返回 `renamed` 与 `moved_to` |
 | `github_list_tree` | `repo`、`path`、`ref` | 目录列表 |
 | `github_read_file` | `repo`、`path`、`ref` | 文件文本 |
-| `github_read_diff` | `pr` \| `commit` \| `compare`、`require_signature` | 改动文件、新增行命中（带行号）、提交验签情况、判定 |
+| `github_read_diff` | `pr` \| `commit` \| `compare`、`require_signature`、`strict_deps` | 改动文件、新增行命中（带行号）、提交验签情况、依赖清单变动、判定 |
 | `github_list_releases` | `repo` | release 与附件大小、地址 |
 
 `github_read_diff` 三个参数只能给一个：`pr`、`commit`（SHA 或 `latest`）、`compare`（`A...B`）。PR 正文不扫：判定关心的是会跑的代码，changelog 是散文。加了 `require_signature`，未验签提交会把判定至少提到 `REVIEW`——签名证明是谁签的，不证明代码安全。
+
+它还会返回 `dependencies`：动了哪些清单、新增了哪些包、哪些改了版本、哪些把钉死的版本放宽、哪一行从非官方主机取包，以及新加的包是不是和本次删掉的包只差几个字符。这些默认都不动判定，加 `strict_deps` 才当闸门——把 `requests` 换成 `httpx` 是重构，解析器分不出意图和手滑。
 
 ## 只进隔离区（在沙箱里写）
 

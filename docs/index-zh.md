@@ -34,6 +34,7 @@ title: doubao-agent-toolkit 中文说明
 | `skills/github-safe-fetch/scripts/ghapi.py` | 传输层：REST 优先，`gh` 兜底，令牌逐级取 |
 | `skills/github-safe-fetch/scripts/mcp_server.py` | stdio MCP 服务器，全部转发给 CLI |
 | `skills/github-safe-fetch/scripts/scanner.py` | 静态规则 + 卡巴斯基 / Defender 集成 |
+| `skills/github-safe-fetch/scripts/deps.py` | 从 diff 里读依赖清单变动（新增、换包、放宽版本、非官方源） |
 | `integrations/` | 各家接入件与安装器 |
 | `tests/offline.py` | 不联网的那一半冒烟；CI 跑的就是它 |
 

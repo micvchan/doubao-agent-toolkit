@@ -44,6 +44,7 @@ python "$S" diff owner/repo --pr 12       # 看 PR 改了什么，只扫新增�
 python "$S" diff owner/repo --commit latest          # 最新一次提交改了什么
 python "$S" diff owner/repo --compare v1.2.0...v1.3.0  # 两个版本之间改了什么
 python "$S" diff owner/repo --commit latest --require-signature  # 提交必须全部验签
+python "$S" diff owner/repo --commit latest --strict-deps         # 依赖换名/非官方源也算闸门
 python "$S" fetch owner/repo --path <仓库内文件>     # 下单个文件，自动体检
 python "$S" fetch owner/repo --asset <附件名>        # 下 release 附件（可加 --ref v1.2.3）
 python "$S" fetch owner/repo --asset <附件名> --sha256 <64位hex>  # 钉死摘要，不符即 BLOCK
@@ -68,6 +69,12 @@ python "$S" purge --expired               # 只清过期的条目
 
 `diff` 还会返回 `signatures`：`verified` / `unverified` / `unknown` 计数与每个提交的 `reason`。签名只说明「这个提交确实由那把钥匙签的」，**不说明代码安全**；未签名也不等于恶意。要当闸门用就加 `--require-signature`，此时存在未验签提交会把判定至少提到 `REVIEW`。
 
+**依赖清单**：`diff` 另外返回 `dependencies`，把这次改动里 `package.json` / `requirements.txt` / `go.mod` / `Cargo.toml` / `pom.xml` / `Gemfile` 等清单的变动单独列出来：新增了哪些依赖、哪些改了版本、哪些把钉死的版本放宽成范围、哪一行从非官方主机拉包、以及**新增的依赖和刚被删掉的依赖名字只差几个字符**（typosquat 的典型形态）。
+
+这块默认**不参与判定**：`requests` 换成 `httpx` 是正常重构，解析器分不出意图和手滑。但它会写进 `notes`，看到 `suspicious` 有内容就必须在回复里说一句「第 N 行把 A 换成了 B，确认一下」。要当闸门用就加 `--strict-deps`，此时可疑项会把判定至少提到 `REVIEW`。
+
+`repo` 会比对「你要的名字」和「GitHub 实际返回的名字」，不一致就返回 `renamed: true` 与 `moved_to`。仓库改名或被转移时 GitHub 会静默重定向，不比对的话「你手里那个链接现在指向别人」在输出里完全看不到。
+
 不需要 `gh` 也能用：默认走标准库直连 GitHub REST（匿名 60 次/小时；设了 `GH_TOKEN` 就是 5000 次/小时），装了并登录了 `gh` 会自动复用它的令牌。`gh api` 只是网络层失败时的兜底。任何命令都可加 `--api rest` / `--api gh` 强制指定通道。
 
 ## 判定怎么读
@@ -81,6 +88,8 @@ python "$S" purge --expired               # 只清过期的条目
 命中项看 `findings[].rule`（如 `ps-download`、`reg-run`、`av-tamper`、`cred-theft`、`archive-traversal`），规则含义见 `references/rules.md`。
 
 `diff` 的 `verdict` 口径一样，但要记住它**只对新增行负责**：`PASS` 不等于整个仓库安全，只等于「这次改动没加危险代码」。`REVIEW` 常见原因是改到了可执行/脚本文件，或某个文件的 patch 太大/是二进制，静态看不到——那种情况要说清楚「这部分没看到」，别含糊过去。「这次更新安不安全」和「这个文件有没有毒」是两个问题，别混着答。
+
+依赖变动是同一类问题：一个只改了 `package.json` 一行版本号的 PR，静态规则一定给 `PASS`，但它换掉了别人写的代码。看到 `dependencies.counts.added` 或 `changed` 非零，就把「换了哪几个包」讲出来，别只报一句「没命中」。
 
 ## 报告给用户的内容
 

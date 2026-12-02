@@ -4,6 +4,26 @@ Newest first. Format follows Keep a Changelog; versions follow SemVer.
 
 [中文](CHANGELOG.zh-CN.md)
 
+## [0.6.0] - 2026-12-02 (not tagged yet)
+
+Two things the static rules cannot see by construction: a dependency swapped for a look-alike, and a repository that quietly changed hands.
+
+### Added
+
+- `diff` returns `dependencies`: which manifests changed (`package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `pom.xml`, `build.gradle`, `Gemfile`, `composer.json`, `*.csproj`, lockfiles), which packages appeared or were dropped, which versions changed, which pinned version was loosened into a range, which added line resolves from a non-official host, and whether a newly added name is one edit away from a name removed in the same change.
+- `repo` compares the name you asked for with the `full_name` GitHub returns and reports `renamed: true` plus `moved_to`. GitHub redirects renamed and transferred repositories silently; without the comparison, "the link you saved now points at somebody else" is invisible in the output.
+- `scripts/deps.py` — the manifest parser behind both. It reads the diff, not the repository, so it costs no extra API calls.
+
+### Changed
+
+- `--strict-deps` (and `strict_deps` on `github_read_diff`): a look-alike swap or a non-official registry becomes a gate and pushes the verdict to at least `REVIEW`. Off by default: replacing `requests` with `httpx` is an ordinary refactor, and this parser cannot tell intent from a typo.
+- Dependency changes also land in `notes` in plain language, so a reply that only says "no rule matched" is now obviously incomplete.
+
+### Notes
+
+- Same rule as `patch_missing`: a `PASS` from `diff` is a statement about the code that would run, not about the code that gets pulled in. Reading `dependencies` is what lets you say "this update also adds two packages nobody has heard of".
+- The parser is deliberately shallow: it does not resolve version ranges, does not compare lockfile trees, and does not query registries. Anything beyond "what text changed" is left to the person reading the report.
+
 ## [0.5.0] - 2026-12-02 (not tagged yet)
 
 Three questions that keep coming up, and that were easiest to wave through: **is this the file I asked for**, **how long may it sit in the sandbox**, **who signed this commit**. Plus: turning "state the conclusion" into a command.

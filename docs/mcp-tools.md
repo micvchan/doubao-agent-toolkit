@@ -17,13 +17,15 @@ Returns: `content[0].text` is always JSON. `{"ok": false, …}` becomes `isError
 | --- | --- | --- |
 | `github_doctor` | — | transport, token source, remaining quota, AV engine |
 | `github_search_repos` | `query`, `limit` | repositories |
-| `github_repo_info` | `repo`, `readme` | metadata, optional README |
+| `github_repo_info` | `repo`, `readme` | metadata, optional README; `renamed` + `moved_to` when the name redirects |
 | `github_list_tree` | `repo`, `path`, `ref` | directory listing |
 | `github_read_file` | `repo`, `path`, `ref` | file text |
-| `github_read_diff` | `pr` \| `commit` \| `compare`, `require_signature` | changed files, added-line findings with line numbers, commit signature status, verdict |
+| `github_read_diff` | `pr` \| `commit` \| `compare`, `require_signature`, `strict_deps` | changed files, added-line findings with line numbers, commit signature status, dependency-manifest changes, verdict |
 | `github_list_releases` | `repo` | releases with asset sizes and URLs |
 
 `github_read_diff` takes exactly one of `pr`, `commit` (SHA or `latest`), `compare` (`A...B`). Body text is not scanned: the finding is about code that would run, and a changelog is prose. Adding `require_signature` turns an unverified commit into at least `REVIEW` — a signature proves who signed, not that the code is safe.
+
+It also returns `dependencies`: which manifests changed, which packages appeared, which changed version, which loosened a pinned version, which line resolves from a non-official host, and whether a newly added name is one edit away from a name removed in the same change. None of that moves the verdict unless `strict_deps` is set — a deliberate default, because swapping `requests` for `httpx` is a refactor, and a parser cannot tell intent from a typo.
 
 ## Quarantine only (writes inside the sandbox)
 

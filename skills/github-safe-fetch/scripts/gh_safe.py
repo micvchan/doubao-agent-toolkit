@@ -27,6 +27,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import deps  # noqa: E402
 import ghapi  # noqa: E402
 import scanner  # noqa: E402
 
@@ -287,9 +288,15 @@ def cmd_search(args):
 def cmd_repo(args):
     repo = args.repo.strip("/")
     info = api_json(f"/repos/{repo}")
+    # GitHub 对改过名/被转移的仓库会静默重定向，返回的 full_name 才是现在的归属。
+    # 不比对的话，「你收藏的那个链接现在指向别人」这件事在输出里完全看不到。
+    actual = (info.get("full_name") or repo)
+    renamed = actual.lower() != repo.lower()
     res = {
         "ok": True,
-        "repo": info.get("full_name"),
+        "repo": actual,
+        "requested": repo,
+        "renamed": renamed,
         "description": info.get("description"),
         "stars": info.get("stargazers_count"),
         "forks": info.get("forks_count"),
@@ -301,6 +308,10 @@ def cmd_repo(args):
         "size_kb": info.get("size"),
         "url": info.get("html_url"),
     }
+    if renamed:
+        res["moved_to"] = actual
+        res["notes"] = [f"{repo} 现在叫 {actual}：仓库改过名或被转移过。"
+                        "如果你是从别处抄来的旧链接，确认一下对面还是原来那个维护者"]
     if args.readme:
         try:
             text = api_raw(f"/repos/{repo}/readme")
@@ -465,6 +476,7 @@ def cmd_diff(args):
 
     rows, all_hits = [], []
     add_total = del_total = 0
+    path_patches = []
     for f in files[:max_files]:
         path = f.get("filename") or ""
         patch = f.get("patch") or ""
@@ -475,6 +487,8 @@ def cmd_diff(args):
         all_hits.extend(hits)
         add_total += int(f.get("additions") or 0)
         del_total += int(f.get("deletions") or 0)
+        if patch:
+            path_patches.append((path, patch))
         row = {
             "path": path,
             "status": f.get("status"),
@@ -513,6 +527,11 @@ def cmd_diff(args):
                                    "reason": ver.get("reason")})
     sig["all_verified"] = bool(sig["checked"]) and sig["verified"] == sig["checked"]
 
+    # 依赖清单：静态规则看不见「把 requests 换成 requestz」这种一行改动，
+    # 所以单独列一份「换了哪些包」。默认不动判定——改名和换包都是正常重构，
+    # 这个解析器分不出意图；--strict-deps 才把可疑项当闸门用。
+    dep_res = deps.analyze(path_patches)
+
     if counts["critical"] or counts["high"]:
         verdict = "BLOCK"
     elif counts["medium"] or risky_paths or missing:
@@ -523,6 +542,11 @@ def cmd_diff(args):
     if getattr(args, "require_signature", False) and not sig["all_verified"]:
         if verdict == "PASS":
             verdict = "REVIEW"
+
+    strict_deps = bool(getattr(args, "strict_deps", False))
+    dep_suspicious = dep_res["counts"]["suspicious"] or dep_res["counts"]["registries"]
+    if strict_deps and dep_suspicious and verdict == "PASS":
+        verdict = "REVIEW"
 
     notes = ["只扫新增行（+ 行）；删除行不参与判定，因为能执行的代码是加进去的"]
     if missing:
@@ -538,6 +562,12 @@ def cmd_diff(args):
                      "不说明代码安全；未签名也不等于恶意。要看强制验签的结果，加 --require-signature")
     if getattr(args, "require_signature", False) and not sig["all_verified"]:
         notes.append("--require-signature 已开启：存在未验签或未知状态的提交，判定被提到 REVIEW")
+    notes.extend(deps.summarize(dep_res))
+    if dep_res["counts"]["suspicious"] or dep_res["counts"]["registries"]:
+        if strict_deps:
+            notes.append("--strict-deps 已开启：依赖换名或非官方源会把判定至少提到 REVIEW")
+        else:
+            notes.append("依赖换名与非官方源默认只列出、不参与判定；要当闸门用就加 --strict-deps")
 
     out({
         "ok": True,
@@ -550,6 +580,7 @@ def cmd_diff(args):
         "verdict": verdict,
         "top_severity": top,
         "signatures": sig,
+        "dependencies": dep_res,
         "findings": all_hits[:40],
         "files": rows,
         "notes": notes,
@@ -1081,6 +1112,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-patch", action="store_true", help="只返回命中与统计，不带 patch 文本")
     s.add_argument("--require-signature", action="store_true",
                    help="提交必须全部验签；否则判定至少提到 REVIEW")
+    s.add_argument("--strict-deps", action="store_true",
+                   help="依赖换名（疑似 typosquat）或从非官方源取包时，把判定至少提到 REVIEW")
     s.set_defaults(func=cmd_diff)
 
     s = sub.add_parser("fetch", parents=[common], help="下载到沙箱并自动体检")
