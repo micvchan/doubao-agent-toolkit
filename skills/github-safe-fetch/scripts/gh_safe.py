@@ -141,11 +141,29 @@ def put_manifest(item: Path, data: dict):
     (item / "manifest.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def get_manifest(item: Path) -> dict:
+def read_manifest(item: Path) -> dict:
+    """读取清单；缺失或读不动就返回空字典，由调用方决定这算什么。
+
+    这一层不 `out()`、不抛 SystemExit：否则每个遍历沙箱的循环都要用
+    `except SystemExit` 把「条目不完整」当成流程控制，看起来像兜底，实际是
+    在猜别人怎么退出。
+    """
     f = item / "manifest.json"
     if not f.is_file():
-        out({"ok": False, "error": f"不是有效沙箱条目（缺少 manifest.json）: {item}"}, 2)
-    return json.loads(f.read_text(encoding="utf-8"))
+        return {}
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def get_manifest(item: Path) -> dict:
+    """命令入口用：条目必须完好，否则直接报错退出。"""
+    data = read_manifest(item)
+    if not data:
+        out({"ok": False, "error": f"不是有效沙箱条目（缺少或读不动 manifest.json）: {item}"}, 2)
+    return data
 
 
 def expiry_of(man: dict) -> dict:
@@ -224,7 +242,8 @@ def download(url: str, dest: Path, max_bytes: int = MAX_BYTES) -> dict:
     except Exception as exc:
         try:
             tmp.unlink(missing_ok=True)
-        except Exception:
+        except OSError:
+            # A leftover .part is ugly; the failure worth reporting is the one above.
             pass
         out({"ok": False, "error": f"下载失败: {exc}", "url": url}, 3)
 
@@ -233,14 +252,12 @@ def download(url: str, dest: Path, max_bytes: int = MAX_BYTES) -> dict:
 
 
 def mark_of_the_web(path: Path, url: str):
-    """给文件打上「来自 Internet」标记，让 SmartScreen/Office 走受保护视图。"""
-    if os.name != "nt":
-        return
-    try:
-        with open(f"{path}:Zone.Identifier", "w", encoding="utf-8", newline="\r\n") as f:
-            f.write(f"[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n")
-    except Exception:
-        pass
+    """给文件打上「来自 Internet」标记，让 SmartScreen/Office 走受保护视图。
+
+    只有一份实现，在 motw.py：换行注入压平、非 NTFS 上报 `supported: false`
+    而不是假装成功，都在那里。这里不再手写一遍 Zone.Identifier。
+    """
+    return motw.mark(path, url)
 
 
 # ---------------------------------------------------------------- 命令
@@ -442,7 +459,10 @@ def cmd_diff(args):
         listed_total = len(files)
         try:
             commit_objs = api_json(f"/repos/{repo}/pulls/{int(args.pr)}/commits?per_page=100") or []
-        except SystemExit:
+        except ghapi.ApiError:
+            # The commit list is enrichment, not the answer: report no commits
+            # rather than fail the whole PR view. Was `except SystemExit`, which
+            # could never fire because the transport raises ApiError.
             commit_objs = []
 
     elif args.compare:
@@ -993,19 +1013,15 @@ def sandbox_items(root=None) -> list:
     for d in items_dir.iterdir():
         if not d.is_dir():
             continue
-        try:
-            m = get_manifest(d)
-        except Exception:
-            m = {}
-        try:
-            exp = expiry_of(m)
-        except Exception:
-            exp = {"expired": False}
+        m = read_manifest(d)
+        exp = expiry_of(m)
         try:
             size = _item_bytes(d)
         except OSError:
-            size = 0
+            # 读不动就如实说读不动，不要记成 0：0 会让总量上限以为还有空间。
+            size = None
         rows.append({"item_id": d.name, "path": d, "bytes": size,
+                     "size_unknown": size is None,
                      "verdict": m.get("verdict"), "created": m.get("created") or "",
                      "expired": bool(exp.get("expired"))})
     return rows
@@ -1020,22 +1036,29 @@ def _plan_eviction(rows, cap: int, keep=None) -> dict:
     written right now (`keep`) is never chosen.
     """
     rows = list(rows or [])
-    total = sum(r["bytes"] for r in rows)
+    # A row whose size could not be measured counts as 0 here and is reported as
+    # `size_unknown`: the total is then a lower bound, never a silent "0 bytes".
+    unknown = [r for r in rows if r.get("size_unknown")]
+    total = sum((r["bytes"] or 0) for r in rows)
     plan = {"cap": cap, "bytes_before": total, "bytes_after": total,
-            "evicted": [], "over": False, "need_bytes": 0}
+            "evicted": [], "over": False, "need_bytes": 0,
+            "size_unknown": len(unknown), "bytes_estimated": bool(unknown)}
     if not cap or cap <= 0 or total <= cap:
         return plan
 
     ordered = sorted(rows, key=lambda r: (r.get("created") or "", r["item_id"]))
     expired = [r for r in ordered if r["item_id"] != keep and r["expired"]]
+    # Broken items go before merely old ones: an unreadable directory is the item
+    # least likely to be wanted, and its size is exactly the number we cannot see.
     failed = [r for r in ordered if r["item_id"] != keep and not r["expired"]
               and r.get("verdict") != "PASS"]
+    failed.sort(key=lambda r: (not r.get("size_unknown"), r.get("created") or "", r["item_id"]))
     freed = 0
     for row in expired + failed:
         if total - freed <= cap:
             break
         plan["evicted"].append(row["item_id"])
-        freed += row["bytes"]
+        freed += row["bytes"] or 0
     plan["bytes_after"] = total - freed
     plan["over"] = plan["bytes_after"] > cap
     plan["need_bytes"] = max(0, plan["bytes_after"] - cap)
@@ -1080,9 +1103,8 @@ def cmd_list(_args):
     for d in sorted((root / "items").iterdir(), key=lambda x: x.name, reverse=True):
         if not d.is_dir():
             continue
-        try:
-            m = get_manifest(d)
-        except SystemExit:
+        m = read_manifest(d)
+        if not m:
             continue
         exp = expiry_of(m)
         if exp["expired"]:
@@ -1112,10 +1134,7 @@ def cmd_purge(args):
         if args.all:
             return True
         if args.expired:
-            try:
-                return bool(expiry_of(get_manifest(d))["expired"])
-            except SystemExit:
-                return False
+            return bool(expiry_of(read_manifest(d))["expired"])
         return d.stat().st_mtime <= cutoff
 
     for d in sorted(items.iterdir()):
