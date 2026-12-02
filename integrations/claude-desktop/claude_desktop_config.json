@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "github-safe-fetch": {
+      "command": "{{PYTHON}}",
+      "args": ["{{MCP}}"]
+    }
+  }
+}

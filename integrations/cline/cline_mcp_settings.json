@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "github-safe-fetch": {
+      "command": "{{PYTHON}}",
+      "args": ["{{MCP}}"],
+      "env": {
+        "GH_TOKEN": "${env:GH_TOKEN}"
+      },
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}

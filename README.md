@@ -80,6 +80,32 @@ Claude Code users can instead keep it as a skill: put the folder under `.claude/
 
 The MCP layer deliberately contains **no security logic of its own**: every call is forwarded to `gh_safe.py` as a subprocess, so the domain whitelist, the sandbox boundary and the scan rules exist in exactly one place and cannot be bypassed by picking a different entry point.
 
+## One host, one mechanism
+
+The `mcpServers` block above gets you connected, which is the easy half. Each host has its own extension mechanism, and `integrations/` uses it — one directory per host:
+
+```bash
+python integrations/install.py --list                    # eleven targets
+python integrations/install.py --target claude-code      # into the current project
+python integrations/install.py --target codex --dry-run  # show what would be written
+```
+
+| Host | What it gets that the others cannot do |
+| --- | --- |
+| Doubao | native skill, plus switching to a throwaway cloud host to actually run things |
+| Claude Code | `PreToolUse` hook — deny survives `bypassPermissions` |
+| Codex CLI | `env_vars` allowlist + `[profiles.gh-read] sandbox_mode = "read-only"` |
+| Gemini CLI | extension package, `${extensionPath}` args, `GH_TOKEN` in the keychain |
+| Cline | `autoApprove` limited to read-only tools + `CLINE_COMMAND_PERMISSIONS` |
+| Cursor | `.mdc` rules (plain `.md` is ignored) + `${env:GH_TOKEN}` |
+| Windsurf | `trigger: model_decision` rules + character-limit notes |
+| Continue | list-style `mcpServers` (a dict fails schema validation) |
+| VS Code / Copilot | portable `mcpServers` at the repo root `.mcp.json` |
+| Claude Desktop | Projects standing instructions |
+| Cherry Studio | paste-ready JSON, with the three gotchas |
+
+To be straight about it: rule files (`AGENTS.md`, `GEMINI.md`, `.mdc`, `.clinerules`) are **prompts**, not enforcement. The only hard gates here are Claude Code's hook and Cline's command policy — and the real floor is lower down, where the sandbox simply has no "run" action to call.
+
 ## Quick start
 
 ```bash
@@ -118,7 +144,7 @@ Every command prints JSON, so an agent can chain it without scraping prose. `doc
 python tests/smoke.py
 ```
 
-Checks three things: the source contains no execution channel at all (`shell=True`, `os.system`, `eval`, `startfile`), the CLI works end to end, and a real MCP stdio process answers `initialize` / `tools/list` / `tools/call`. It talks to the network, so it needs GitHub reachability.
+Checks four things: the source contains no execution channel at all (`shell=True`, `os.system`, `eval`, `startfile`), the CLI works end to end, a real MCP stdio process answers `initialize` / `tools/list` / `tools/call`, and every `integrations/` template exists, parses, and passes the hook's own gate test. It talks to the network, so it needs GitHub reachability.
 
 ## Known limitations
 
@@ -142,12 +168,17 @@ skills/github-safe-fetch/
     ├── mcp_server.py     # stdio MCP server, forwards everything to gh_safe.py
     └── scanner.py        # static engine + Kaspersky/Defender integration
 scripts/                  # installers for Doubao skill directories
-tests/smoke.py            # invariants + CLI + MCP round trip
+integrations/             # per-host adapters, one directory per host
+├── install.py            # fills placeholders, writes files, validates syntax
+├── claude-code/          # hook + slash command + .mcp.json
+├── codex/  gemini-cli/  cursor/  windsurf/  cline/  continue/
+├── copilot-vscode/  claude-desktop/  cherry-studio/  doubao/
+tests/smoke.py            # invariants + CLI + MCP round trip + integrations
 ```
 
 ## Porting to another agent
 
-`SKILL.md` frontmatter is the trigger contract; `agents/*.yaml` is panel metadata. For agents without a skill system, either register the MCP server or point the tool description at `SKILL.md` and let the model call `gh_safe.py` directly — it is a normal CLI with JSON output and no framework dependency.
+Ten hosts are already covered in `integrations/` — install one with `install.py`. For anything else, `SKILL.md` frontmatter is the trigger contract and `agents/*.yaml` is panel metadata; alternatively treat `gh_safe.py` as a plain JSON-emitting CLI and let the model call it directly, no framework required.
 
 ## License
 

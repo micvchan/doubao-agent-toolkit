@@ -80,6 +80,32 @@ Claude Code 也可以直接当技能用：把目录放到 `.claude/skills/github
 
 MCP 这一层**刻意不写任何安全逻辑**：每次调用都以子进程方式转发给 `gh_safe.py`。域名白名单、落点边界、体检规则只有一份实现，换一个入口也绕不过去。
 
+## 各宿主各用各的机制
+
+上面那段 `mcpServers` 能跑，但只解决了"连得上"。各家都有自己的扩展机制，用上才是真的装进去了——所以 `integrations/` 一个宿主一个目录：
+
+```bash
+python integrations/install.py --list                    # 十一个目标
+python integrations/install.py --target claude-code      # 装到当前项目
+python integrations/install.py --target codex --dry-run  # 先看会写什么
+```
+
+| 宿主 | 用的是它独有的什么 |
+| --- | --- |
+| 豆包 | 原生技能；外加切一次性云主机真跑 |
+| Claude Code | `PreToolUse` 钩子——`bypassPermissions` 下照样拦 |
+| Codex CLI | `env_vars` 白名单 + `[profiles.gh-read] sandbox_mode = "read-only"` |
+| Gemini CLI | 扩展包，`${extensionPath}` 引脚本，`GH_TOKEN` 进 keychain |
+| Cline | `autoApprove` 只放行读工具 + `CLINE_COMMAND_PERMISSIONS` 命令策略 |
+| Cursor | `.mdc` 规则（纯 `.md` 会被忽略）+ `${env:GH_TOKEN}` |
+| Windsurf | `trigger: model_decision` 规则 + 字符数上限提醒 |
+| Continue | 列表式 `mcpServers`（写成字典过不了 schema） |
+| VS Code / Copilot | 便携 `mcpServers` 放仓库根 `.mcp.json` |
+| Claude Desktop | Projects 常驻指令 |
+| Cherry Studio | UI 粘贴 JSON，附三个坑 |
+
+一句实话：规则文件（`AGENTS.md`、`GEMINI.md`、`.mdc`、`.clinerules`）都是**提示词**，模型想绕就能绕。唯一的硬拦截是 Claude Code 的钩子和 Cline 的命令策略；但真正兜底的还是在下面——隔离区里根本没有"运行"这个动作可调。
+
 ## 快速上手
 
 ```bash
@@ -118,7 +144,7 @@ python "$S" purge --all                  # 清理（会回读验证）
 python tests/smoke.py
 ```
 
-查三件事：源码里根本不存在执行通道（`shell=True`、`os.system`、`eval`、`startfile`）、CLI 端到端能跑、真起一个 MCP stdio 进程回答 `initialize` / `tools/list` / `tools/call`。会联网，需要能访问 GitHub。
+查四件事：源码里根本不存在执行通道（`shell=True`、`os.system`、`eval`、`startfile`）、CLI 端到端能跑、真起一个 MCP stdio 进程回答 `initialize` / `tools/list` / `tools/call`、`integrations/` 的模板齐全且钩子自测通过。会联网，需要能访问 GitHub。
 
 ## 已知限制
 
@@ -142,12 +168,17 @@ skills/github-safe-fetch/
     ├── mcp_server.py     # stdio MCP 服务器，全部转发给 gh_safe.py
     └── scanner.py        # 静态引擎 + 卡巴斯基/Defender 集成
 scripts/                  # 往豆包技能目录安装的脚本
-tests/smoke.py            # 不变量 + CLI + MCP 往返
+integrations/             # 十一个宿主的接入件，一个宿主一个目录
+├── install.py            # 替换占位符、写入、语法校验
+├── claude-code/          # 钩子 + 斜杠命令 + .mcp.json
+├── codex/  gemini-cli/  cursor/  windsurf/  cline/  continue/
+├── copilot-vscode/  claude-desktop/  cherry-studio/  doubao/
+tests/smoke.py            # 不变量 + CLI + MCP 往返 + 接入件
 ```
 
 ## 移植到其他 Agent
 
-`SKILL.md` 的 frontmatter 就是触发契约，`agents/*.yaml` 是面板元数据。对于没有技能体系的 Agent，要么注册 MCP 服务器，要么把工具描述指向 `SKILL.md`、直接让模型调 `gh_safe.py`——它就是个输出 JSON 的普通 CLI，不依赖任何框架。
+两种路子：`integrations/` 里已经有十一个宿主的现成件，直接用 `install.py` 装；不在列表里的，看 `SKILL.md` 的 frontmatter（触发契约）和 `agents/*.yaml`（面板元数据），或者直接把 `gh_safe.py` 当普通 CLI 用——它输出 JSON，不依赖任何框架。
 
 ## 许可
 

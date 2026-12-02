@@ -1,0 +1,13 @@
+name: github-safe-fetch
+version: 0.2.0
+schema: v1
+
+mcpServers:
+  - name: github-safe-fetch
+    type: stdio
+    command: "{{PYTHON}}"
+    args:
+      - "{{MCP}}"
+
+# 规则不用在这里声明：.continue/rules/ 目录下的 .md 会被自动加载，按文件名字典序。
+# 这里只放 MCP 服务器，是为了不覆盖你已有的 model / context 配置。

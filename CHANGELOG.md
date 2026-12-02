@@ -2,6 +2,34 @@
 
 倒序记录。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [0.3.0] - 2026-12-02
+
+这一版解决的是「只能给豆包用」：同一个能力接进十一个宿主，每家只吃它自己那套格式。不是一份 `mcpServers` 到处复制——那样复制过去一半的宿主会静默不生效。
+
+### 新增
+
+- `integrations/` —— 每个宿主一个目录，按该宿主的**专有机制**写：
+  - Claude Code：`PreToolUse` 钩子（`hooks/guard_sandbox.py`）+ `/gh-audit` 斜杠命令。钩子返回的 deny 在 `bypassPermissions` 下依然生效，这是十家里唯一不依赖模型自觉的拦截点。
+  - Codex CLI：`config.toml` 的 `mcp_servers` + `env_vars` 白名单 + `[profiles.gh-read] sandbox_mode = "read-only"`。
+  - Gemini CLI：扩展包。清单用 `${extensionPath}` 引脚本，`settings` 数组声明 `GH_TOKEN`（`sensitive: true` 走 keychain），`commands/gh-audit.toml` 是斜杠命令。
+  - Cline：`autoApprove` 只放行纯读工具 + `CLINE_COMMAND_PERMISSIONS` 命令策略（deny 覆盖 allow）。
+  - Cursor：`.cursor/rules/*.mdc`（纯 `.md` 会被忽略）+ `${env:GH_TOKEN}`。
+  - Windsurf：`trigger: model_decision` 规则（四种触发里最省 token 的一种）+ `${env:...}`，并标注 12000 / 6000 字符与 100 工具上限。
+  - Continue：`config.yaml` 的列表式 `mcpServers`（写成字典会过不了 schema）+ `.continue/rules`。
+  - VS Code / Copilot：便携 `mcpServers` 放仓库根 `.mcp.json`，说明旧 `.vscode/mcp.json` 的 `servers` 格式已废弃。
+  - Claude Desktop：`claude_desktop_config.json` + Projects 常驻指令文本。
+  - Cherry Studio：只在 UI 里加，给可粘贴 JSON 与三个坑（明文 token、反斜杠转义、别开自动批准）。
+  - 豆包：原生技能，外加「换一次性云主机真跑」这条别家没有的路径。
+- `integrations/install.py` —— 替换 `{{MCP}}` 等占位符、按目标写文件、写完做 JSON/TOML 语法校验。默认不覆盖、不动已有配置；`--dry-run` 可先看会写什么。
+- `integrations/claude-code/hooks/guard_sandbox.py` —— 只在命令碰到隔离区路径时介入（执行、`chmod +x`、`pip install` 指向隔离区、写注册表建服务），另对「关杀软 / 给杀软加白」无条件拒绝。`--selftest` 11 条样例。
+- `tests/smoke.py` 增加 `check_integrations()`：所有接入件模板齐全、JSON 全部可解析、钩子自测通过、安装器能列出目标。
+
+### 说明
+
+- 规则文件（`AGENTS.md`、`GEMINI.md`、`.mdc`、`.clinerules`）是**提示词**，不是防线。真正的边界仍在 `gh_safe.py` 和隔离区——那里没有「运行」这个动作可调。
+- 装了 Gemini 扩展会在扩展目录留一份 `scripts/` 拷贝，升级技能后需重跑 `install.py`。
+- 未核对项：Claude Desktop 与 Cherry Studio 的字段形态按当前版本撰写，其版本间改过；文中已标出「以你版本为准」的位置。
+
 ## [0.2.0] - 2026-12-02
 
 这一版解决的是可移植性：`0.1.0` 把 `gh` 当成唯一入口，等于没装 `gh` 的机器上一行也读不了。

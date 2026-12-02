@@ -1,0 +1,16 @@
+# ~/.codex/config.toml（把这段并进去，不要整文件覆盖）
+# Codex 支持项目级 .codex/config.toml，但只在受信项目里加载；
+# 想对所有仓库生效就放全局这份。
+
+[mcp_servers.github_safe_fetch]
+command = "{{PYTHON}}"
+args = ["{{MCP}}"]
+# 只有这里列出的变量会传给 MCP 子进程；GH_TOKEN 不在列表里就永远匿名 60 次/小时
+env_vars = ["AGENT_GITHUB_SANDBOX", "GH_TOKEN", "GITHUB_TOKEN"]
+startup_timeout_sec = 20
+tool_timeout_sec = 300          # scan 要跑杀软，30 秒不够
+
+# Codex 独有的档位：读代码的时候用这个 profile，它连写都写不出去
+[profiles.gh-read]
+approval_policy = "on-request"
+sandbox_mode = "read-only"

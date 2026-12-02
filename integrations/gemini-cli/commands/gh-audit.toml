@@ -1,0 +1,13 @@
+description = "审计一个 GitHub 仓库或 release，不落本机可执行位置"
+prompt = """
+目标：{{args}}
+
+只用 github-safe-fetch 的 MCP 工具，按顺序做完，不要用 curl / wget / git clone：
+
+1. `read` 或 `tree` 先看结构，release 用 `list_releases`
+2. 压缩包用 `tree` 读清单，不解压
+3. 有二进制或安装包时 `fetch` 进隔离区，然后 `scan`
+4. 报告：verdict、命中规则、二进制清单、是否建议在本机使用
+
+verdict 是 BLOCK 就停，不要换源重试。需要"跑起来看看"的，说明这要在一次性机器上做。
+"""

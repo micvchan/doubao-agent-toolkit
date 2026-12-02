@@ -1,0 +1,25 @@
+{
+  "name": "github-safe-fetch",
+  "version": "0.2.0",
+  "description": "只读浏览 GitHub、下载强制进隔离区并体检，绝不在本机执行下载内容",
+  "contextFileName": "GEMINI.md",
+  "mcpServers": {
+    "github-safe-fetch": {
+      "command": "{{PYTHON}}",
+      "args": ["${extensionPath}/scripts/mcp_server.py"]
+    }
+  },
+  "settings": [
+    {
+      "name": "GitHub token",
+      "description": "可选。有就用 5000 次/小时，没有就匿名 60 次/小时",
+      "envVar": "GH_TOKEN",
+      "sensitive": true
+    },
+    {
+      "name": "隔离区根目录",
+      "description": "可选。默认 %LOCALAPPDATA%/doubao-github-sandbox",
+      "envVar": "AGENT_GITHUB_SANDBOX"
+    }
+  ]
+}

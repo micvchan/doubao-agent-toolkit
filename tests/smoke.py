@@ -72,8 +72,43 @@ def check_mcp():
     print(f"[ok] mcp · {len(tools)} tools · repo_info={info['repo']} · 缺参数已正确报错")
 
 
+def check_integrations():
+    """各宿主接入件：模板齐全、JSON 合法、钩子拦得住、安装器能列出目标。"""
+    import importlib.util
+
+    integ = ROOT / "integrations"
+    assert integ.is_dir(), "integrations/ 不存在"
+
+    for py in sorted(integ.rglob("*.py")):
+        src = py.read_text(encoding="utf-8")
+        for bad in FORBIDDEN:
+            assert bad not in src, f"{py.relative_to(ROOT)} 里出现了禁止的调用: {bad}"
+
+    for js in sorted(integ.rglob("*.json")):
+        json.loads(js.read_text(encoding="utf-8"))
+
+    spec = importlib.util.spec_from_file_location("gh_install", integ / "install.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for name, target in mod.TARGETS.items():
+        for src_rel, _dest, _mode in target["files"]:
+            assert (integ / src_rel).exists(), f"{name} 引用的模板不存在: {src_rel}"
+        for src_rel, _note in target.get("manual", []):
+            assert (integ / src_rel).exists(), f"{name} 的手动项模板不存在: {src_rel}"
+
+    hook_proc = subprocess.run([sys.executable, str(integ / "claude-code" / "hooks" / "guard_sandbox.py"),
+                                "--selftest"], capture_output=True, text=True, timeout=60)
+    assert hook_proc.returncode == 0, hook_proc.stdout + hook_proc.stderr
+
+    list_proc = subprocess.run([sys.executable, str(integ / "install.py"), "--list"],
+                               capture_output=True, text=True, timeout=60)
+    assert list_proc.returncode == 0 and "claude-code" in list_proc.stdout
+    print(f"[ok] integrations · {len(mod.TARGETS)} 个安装目标 · 模板与 JSON 全部合法 · 钩子闸门自测通过")
+
+
 if __name__ == "__main__":
     check_invariants()
     check_cli()
     check_mcp()
+    check_integrations()
     print("smoke ok")
