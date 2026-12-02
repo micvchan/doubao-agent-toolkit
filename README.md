@@ -12,6 +12,15 @@ Currently ships one skill: [`github-safe-fetch`](skills/github-safe-fetch) — s
 
 It runs on Doubao, but nothing in it is Doubao-specific: the core is a plain CLI with JSON output, plus an MCP server so any agent that speaks MCP can use it as-is.
 
+## Who wrote this
+
+This repository is made by a person and an AI agent working together in a chat, not by a person who then asked an AI to tidy the prose.
+
+- Most of the code, the docs, the tests, the CI config and the release notes were written by the AI agent (Doubao) in that conversation. The maintainer sets the direction, reads the diff, runs the tests, and decides what ships.
+- Every "tested" in these docs corresponds to something that was actually run here. Everything else is labelled `docs-only`. The agent is not allowed to turn "should work" into "works".
+- The agent is not an author, a maintainer, or a release approver — the person is. Commits carry an `Assisted-by: Doubao (AI agent)` trailer, so the provenance is on the record instead of being guessed at.
+- Responsibility stays human. If a line breaks something, the maintainer owns that line, whoever typed it.
+
 ## The problem
 
 Agents are very good at "just download that release and run it". That is also exactly how a workstation gets owned: a release asset is an unsigned `.exe`, a repo ships an `install.ps1` that disables Defender, a zip carries `..\..\Windows\evil.exe`. The user asked for a tool, not a compromise.

@@ -13,6 +13,8 @@ Let an AI agent use open source from GitHub **without handing your machine to wh
 
 `github-safe-fetch` lets an agent search, read and download from GitHub into a quarantine directory, with static rules and a real antivirus scan, and with **no code path that can run what it downloaded**.
 
+> Built together with an AI agent, openly: see [Who wrote this](https://github.com/micvchan/doubao-agent-toolkit#who-wrote-this) in the README.
+
 ## Start here
 
 - [Install](install.md) — three ways in, including one prompt that has the AI do it.

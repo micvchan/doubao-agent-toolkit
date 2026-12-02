@@ -13,6 +13,8 @@ title: doubao-agent-toolkit 中文说明
 
 `github-safe-fetch` 让 Agent 能搜索、阅读、下载 GitHub 内容，全程走隔离区，带静态规则和真杀软扫描，而且**没有任何一条代码路径能运行下载来的东西**。
 
+> 这个仓库是人和 AI 一起做的，不藏着：见 README 的 [谁写的](https://github.com/micvchan/doubao-agent-toolkit/blob/main/README.zh-CN.md#谁写的)。
+
 ## 从这几页看起
 
 - [安装](install-zh.md) —— 三种装法，包含一段「让 AI 帮你装」的话。
