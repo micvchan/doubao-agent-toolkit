@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Docs (rendered): **https://micvchan.github.io/doubao-agent-toolkit/** — source lives in [`docs/`](docs/index.md), the wiki is generated from it.
+Docs (rendered): **https://micvchan.github.io/doubao-agent-toolkit/** — source lives in [`docs/`](docs/index.md), the [wiki](https://github.com/micvchan/doubao-agent-toolkit/wiki) is generated from it by `publish-wiki.ps1`.
 
 Helpers that let an AI agent work with the open-source world **without handing your machine to whoever wrote the latest one-line installer**.
 

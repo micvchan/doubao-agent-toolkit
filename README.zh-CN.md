@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-文档（已渲染）：**https://micvchan.github.io/doubao-agent-toolkit/** —— 源在 [`docs/`](docs/index-zh.md)，wiki 由它生成。
+文档（已渲染）：**https://micvchan.github.io/doubao-agent-toolkit/** —— 源在 [`docs/`](docs/index-zh.md)，[wiki](https://github.com/micvchan/doubao-agent-toolkit/wiki) 由 `publish-wiki.ps1` 从它生成。
 
 让 AI Agent 能用 GitHub 上的开源东西，同时**不把本机交给「一行安装脚本」的作者**。
 
