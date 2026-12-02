@@ -1,5 +1,7 @@
 # Continue
 
+> 状态：**docs-only** — 按官方文档编写，本机没有这个客户端，未实测。用前请对照你安装的版本核对字段。
+
 Continue 的配置是 YAML，`mcpServers` 是**列表**不是字典（照抄别家的 JSON 会报 schema 错），项目级服务器还要各自独立成文件、且必须带 `name` / `version` / `schema` 三个字段。这些都不是"随便写写"能过校验的。
 
 ## 装

@@ -96,6 +96,14 @@ def check_integrations():
         for src_rel, _note in target.get("manual", []):
             assert (integ / src_rel).exists(), f"{name} 的手动项模板不存在: {src_rel}"
 
+    # 支持级别不许悄悄消失：每份宿主 README 顶部都得标 verified / docs-only
+    for readme in sorted(integ.glob("*/README.md")):
+        text = readme.read_text(encoding="utf-8", errors="replace")
+        assert "状态：**" in text, f"{readme.parent.name}/README.md 缺少支持级别横幅"
+    assert mod.VERIFIED, "至少要有一个目标标为 verified"
+    assert len(mod.VERIFIED) < len(mod.TARGETS), "不能全体自称实测"
+    assert all(name in mod.TARGETS for name in mod.VERIFIED)
+
     hook_proc = subprocess.run([sys.executable, str(integ / "claude-code" / "hooks" / "guard_sandbox.py"),
                                 "--selftest"], capture_output=True, text=True, timeout=60)
     assert hook_proc.returncode == 0, hook_proc.stdout + hook_proc.stderr

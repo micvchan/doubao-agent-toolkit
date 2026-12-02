@@ -2,6 +2,8 @@
 
 让 AI Agent 能用 GitHub 上的开源东西，同时**不把本机交给「一行安装脚本」的作者**。
 
+> 状态：豆包是唯一实测路径（安装 / 体检 / MCP / 冒烟全过）。其余十家的接入件在 `integrations/`，按官方文档编写、**本机未实测**，用前请自行核对你装的版本。
+
 目前包含一个技能：[`github-safe-fetch`](skills/github-safe-fetch) —— 搜索、阅读、下载 GitHub 内容，全程走隔离区，带静态恶意代码体检和真实杀毒引擎扫描，并且**绝不执行下载来的东西**。
 
 它能在豆包里用，但没有任何一处绑死豆包：核心是一个输出 JSON 的普通 CLI，外加一个 MCP 服务器，任何会说 MCP 的 Agent 都能直接接。
@@ -80,31 +82,35 @@ Claude Code 也可以直接当技能用：把目录放到 `.claude/skills/github
 
 MCP 这一层**刻意不写任何安全逻辑**：每次调用都以子进程方式转发给 `gh_safe.py`。域名白名单、落点边界、体检规则只有一份实现，换一个入口也绕不过去。
 
-## 各宿主各用各的机制
+## 豆包是主路径，其他是适配件
+
+**支持级别先讲明白：豆包是本机实测过的唯一路径**（安装、`doctor`、`search`、`fetch` + 卡巴斯基体检、MCP 13 工具、冒烟测试全过）。其余十家是按各家官方文档写的适配件，**本机没装那些客户端，没实测**——`python integrations/install.py --list` 的 status 列就是这个状态，一个 `verified`，其余 `docs-only`。
 
 上面那段 `mcpServers` 能跑，但只解决了"连得上"。各家都有自己的扩展机制，用上才是真的装进去了——所以 `integrations/` 一个宿主一个目录：
 
 ```bash
-python integrations/install.py --list                    # 十一个目标
+python integrations/install.py --list                    # 十四个目标，带 status
 python integrations/install.py --target claude-code      # 装到当前项目
 python integrations/install.py --target codex --dry-run  # 先看会写什么
 ```
 
-| 宿主 | 用的是它独有的什么 |
-| --- | --- |
-| 豆包 | 原生技能；外加切一次性云主机真跑 |
-| Claude Code | `PreToolUse` 钩子——`bypassPermissions` 下照样拦 |
-| Codex CLI | `env_vars` 白名单 + `[profiles.gh-read] sandbox_mode = "read-only"` |
-| Gemini CLI | 扩展包，`${extensionPath}` 引脚本，`GH_TOKEN` 进 keychain |
-| Cline | `autoApprove` 只放行读工具 + `CLINE_COMMAND_PERMISSIONS` 命令策略 |
-| Cursor | `.mdc` 规则（纯 `.md` 会被忽略）+ `${env:GH_TOKEN}` |
-| Windsurf | `trigger: model_decision` 规则 + 字符数上限提醒 |
-| Continue | 列表式 `mcpServers`（写成字典过不了 schema） |
-| VS Code / Copilot | 便携 `mcpServers` 放仓库根 `.mcp.json` |
-| Claude Desktop | Projects 常驻指令 |
-| Cherry Studio | UI 粘贴 JSON，附三个坑 |
+| 宿主 | 状态 | 用的是它独有的什么 |
+| --- | --- | --- |
+| 豆包 | **verified** | 原生技能；外加切一次性云主机真跑 |
+| Claude Code | docs-only | `PreToolUse` 钩子——`bypassPermissions` 下照样拦 |
+| Codex CLI | docs-only | `env_vars` 白名单 + `[profiles.gh-read] sandbox_mode = "read-only"` |
+| Gemini CLI | docs-only | 扩展包，`${extensionPath}` 引脚本，`GH_TOKEN` 进 keychain |
+| Cline | docs-only | `autoApprove` 只放行读工具 + `CLINE_COMMAND_PERMISSIONS` 命令策略 |
+| Cursor | docs-only | `.mdc` 规则（纯 `.md` 会被忽略）+ `${env:GH_TOKEN}` |
+| Windsurf | docs-only | `trigger: model_decision` 规则 + 字符数上限提醒 |
+| Continue | docs-only | 列表式 `mcpServers`（写成字典过不了 schema） |
+| VS Code / Copilot | docs-only | 便携 `mcpServers` 放仓库根 `.mcp.json` |
+| Claude Desktop | docs-only | Projects 常驻指令 |
+| Cherry Studio | docs-only | UI 粘贴 JSON，附三个坑 |
 
-一句实话：规则文件（`AGENTS.md`、`GEMINI.md`、`.mdc`、`.clinerules`）都是**提示词**，模型想绕就能绕。唯一的硬拦截是 Claude Code 的钩子和 Cline 的命令策略；但真正兜底的还是在下面——隔离区里根本没有"运行"这个动作可调。
+`docs-only` 不等于凑数：格式和字段都对着官方文档核过，只是没有客户端可以跑一遍。你要在哪个宿主上用，装完自己跑一次再信——安装器的语法校验只说明"JSON 没错"，不说明"它认"。
+
+还有一句实话：规则文件（`AGENTS.md`、`GEMINI.md`、`.mdc`、`.clinerules`）都是**提示词**，模型想绕就能绕。唯一的硬拦截是 Claude Code 的钩子和 Cline 的命令策略；但真正兜底的还是在下面——隔离区里根本没有"运行"这个动作可调。
 
 ## 快速上手
 

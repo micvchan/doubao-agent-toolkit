@@ -26,6 +26,7 @@
 
 ### 说明
 
+- **支持级别分开标注：豆包 `verified`，其余十家 `docs-only`。** 豆包这条本机跑过安装、`doctor`、`search`、`fetch` + 卡巴斯基体检、MCP 13 工具、冒烟测试；十家适配件是按官方文档写的，本机没有对应客户端，**没有实测**。`install.py --list` 的 status 列、每份 README 顶部横幅、两个根 README 都写明这一点，不让「装上了」听起来像「验过了」。
 - 规则文件（`AGENTS.md`、`GEMINI.md`、`.mdc`、`.clinerules`）是**提示词**，不是防线。真正的边界仍在 `gh_safe.py` 和隔离区——那里没有「运行」这个动作可调。
 - 装了 Gemini 扩展会在扩展目录留一份 `scripts/` 拷贝，升级技能后需重跑 `install.py`。
 - 未核对项：Claude Desktop 与 Cherry Studio 的字段形态按当前版本撰写，其版本间改过；文中已标出「以你版本为准」的位置。

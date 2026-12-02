@@ -168,7 +168,22 @@ TARGETS = {
         "files": [],
         "manual": [("cherry-studio/README.md", "按 README 里的 JSON 在设置 → MCP 服务器里添加")],
     },
+    "doubao": {
+        "desc": "豆包 — 唯一实测过的路径，用 scripts/install.ps1 装",
+        "scope": "manual",
+        "root": "",
+        "files": [],
+        "manual": [
+            ("doubao/README.md",
+             "PowerShell 里跑 .\\scripts\\install.ps1（这是实测路径，不用 install.py）"),
+        ],
+    },
 }
+
+# 只有豆包这条是真跑过的：装、doctor、search、fetch/scan、MCP、smoke 全过。
+# 其余宿主是按各家官方文档写的适配件，本机没有对应客户端，所以没实测——
+# 这个区分必须出现在 --list 里，不能让「装上了」听起来像「验过了」。
+VERIFIED = {"doubao"}
 
 MARKERS = {
     "toml": "[mcp_servers.github_safe_fetch]",
@@ -304,6 +319,8 @@ def install(target_name, spec, project, force, dry_run):
         ctx["{{HOOK}}"] = hook_dest.as_posix()
 
     print("== %s -> %s" % (target_name, root or "(无文件)"))
+    if target_name not in VERIFIED:
+        print("   注意：这个宿主只有文档依据，没有在本机实测过。装完请自己跑一次再信。")
     for src, dest, mode in plan:
         if not src.exists():
             print("  [MISS] 模板缺失: %s" % src)
@@ -365,10 +382,13 @@ def main():
     if args.list or not args.target:
         print("skill 目录: %s" % SKILL.as_posix())
         print("python:    %s\n" % Path(sys.executable).as_posix())
+        print("  %-16s %-10s %-10s %s" % ("target", "scope", "status", "desc"))
         for name, spec in TARGETS.items():
-            print("  %-16s %-10s %s" % (name, spec["scope"], spec["desc"]))
+            status = "verified" if name in VERIFIED else "docs-only"
+            print("  %-16s %-10s %-10s %s" % (name, spec["scope"], status, spec["desc"]))
+        print("\nverified = 本机实测跑过；docs-only = 按官方文档写、未实测，用前请自行核对版本。")
         if not args.target:
-            print("\n用 --target <名字> 装某一个。")
+            print("用 --target <名字> 装某一个；豆包走 scripts/install.ps1。")
         return 0
 
     if args.target not in TARGETS:

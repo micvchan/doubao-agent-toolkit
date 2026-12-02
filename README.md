@@ -2,6 +2,8 @@
 
 Helpers that let an AI agent work with the open-source world **without handing your machine to whoever wrote the latest one-line installer**.
 
+> Status: Doubao is the only tested path (install / scan / MCP / smoke all green). The other ten hosts in `integrations/` are written against their official docs but **were not exercised here** — check the fields against the version you run.
+
 Currently ships one skill: [`github-safe-fetch`](skills/github-safe-fetch) — search, read and download from GitHub through a quarantine sandbox, with static malware checks and a real antivirus scan, and **never execute what it downloads**.
 
 It runs on Doubao, but nothing in it is Doubao-specific: the core is a plain CLI with JSON output, plus an MCP server so any agent that speaks MCP can use it as-is.
@@ -80,29 +82,33 @@ Claude Code users can instead keep it as a skill: put the folder under `.claude/
 
 The MCP layer deliberately contains **no security logic of its own**: every call is forwarded to `gh_safe.py` as a subprocess, so the domain whitelist, the sandbox boundary and the scan rules exist in exactly one place and cannot be bypassed by picking a different entry point.
 
-## One host, one mechanism
+## Doubao is the main path; the rest are adapters
+
+Support level first: **Doubao is the only path exercised here** — install, `doctor`, `search`, `fetch` plus a real Kaspersky scan, the 13 MCP tools and the smoke test all pass. The other ten are written against each vendor's official docs, and **no client was installed on this machine, so they are untested**. `python integrations/install.py --list` shows exactly that in its status column: one `verified`, the rest `docs-only`.
 
 The `mcpServers` block above gets you connected, which is the easy half. Each host has its own extension mechanism, and `integrations/` uses it — one directory per host:
 
 ```bash
-python integrations/install.py --list                    # eleven targets
+python integrations/install.py --list                    # fourteen targets, with status
 python integrations/install.py --target claude-code      # into the current project
 python integrations/install.py --target codex --dry-run  # show what would be written
 ```
 
-| Host | What it gets that the others cannot do |
-| --- | --- |
-| Doubao | native skill, plus switching to a throwaway cloud host to actually run things |
-| Claude Code | `PreToolUse` hook — deny survives `bypassPermissions` |
-| Codex CLI | `env_vars` allowlist + `[profiles.gh-read] sandbox_mode = "read-only"` |
-| Gemini CLI | extension package, `${extensionPath}` args, `GH_TOKEN` in the keychain |
-| Cline | `autoApprove` limited to read-only tools + `CLINE_COMMAND_PERMISSIONS` |
-| Cursor | `.mdc` rules (plain `.md` is ignored) + `${env:GH_TOKEN}` |
-| Windsurf | `trigger: model_decision` rules + character-limit notes |
-| Continue | list-style `mcpServers` (a dict fails schema validation) |
-| VS Code / Copilot | portable `mcpServers` at the repo root `.mcp.json` |
-| Claude Desktop | Projects standing instructions |
-| Cherry Studio | paste-ready JSON, with the three gotchas |
+| Host | Status | What it gets that the others cannot do |
+| --- | --- | --- |
+| Doubao | **verified** | native skill, plus switching to a throwaway cloud host to actually run things |
+| Claude Code | docs-only | `PreToolUse` hook — deny survives `bypassPermissions` |
+| Codex CLI | docs-only | `env_vars` allowlist + `[profiles.gh-read] sandbox_mode = "read-only"` |
+| Gemini CLI | docs-only | extension package, `${extensionPath}` args, `GH_TOKEN` in the keychain |
+| Cline | docs-only | `autoApprove` limited to read-only tools + `CLINE_COMMAND_PERMISSIONS` |
+| Cursor | docs-only | `.mdc` rules (plain `.md` is ignored) + `${env:GH_TOKEN}` |
+| Windsurf | docs-only | `trigger: model_decision` rules + character-limit notes |
+| Continue | docs-only | list-style `mcpServers` (a dict fails schema validation) |
+| VS Code / Copilot | docs-only | portable `mcpServers` at the repo root `.mcp.json` |
+| Claude Desktop | docs-only | Projects standing instructions |
+| Cherry Studio | docs-only | paste-ready JSON, with the three gotchas |
+
+`docs-only` is not filler: every field was checked against the vendor docs, there was simply no client to run it. If you use one of these, install it and run it once before trusting it — the installer's syntax check proves the JSON parses, not that the host accepts it.
 
 To be straight about it: rule files (`AGENTS.md`, `GEMINI.md`, `.mdc`, `.clinerules`) are **prompts**, not enforcement. The only hard gates here are Claude Code's hook and Cline's command policy — and the real floor is lower down, where the sandbox simply has no "run" action to call.
 

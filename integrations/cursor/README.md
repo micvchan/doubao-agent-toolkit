@@ -1,5 +1,7 @@
 # Cursor
 
+> 状态：**docs-only** — 按官方文档编写，本机没有这个客户端，未实测。用前请对照你安装的版本核对字段。
+
 Cursor 认两样东西：`.cursor/mcp.json` 和 `.cursor/rules/*.mdc`。规则文件必须是 `.mdc`（带 frontmatter），纯 `.md` 放同一个目录里会被**静默忽略**——这是最常见的"我明明写了规则它不听"。
 
 ## 装
