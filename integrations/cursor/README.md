@@ -28,4 +28,4 @@ Cursor 的规则是**提示词**，不是沙箱。它拦不住一个决心要跑
 
 ## 验
 
-在 Cursor 设置 → MCP 里应能看到 `github-safe-fetch` 绿灯、14 个工具。让它"列一下某仓库的 release 文件"，看它调的是 `list_releases` 而不是自己拼 URL。
+在 Cursor 设置 → MCP 里应能看到 `github-safe-fetch` 绿灯、15 个工具。让它"列一下某仓库的 release 文件"，看它调的是 `list_releases` 而不是自己拼 URL。

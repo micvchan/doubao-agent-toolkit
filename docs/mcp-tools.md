@@ -7,7 +7,7 @@ title: MCP tools
 
 [中文](mcp-tools-zh.md)
 
-14 tools, stdio JSON-RPC, standard library only — no `pip install mcp`. Every tool forwards to `gh_safe.py` as a subprocess, so the safety boundary stays in one file and a second entry point cannot drift.
+15 tools, stdio JSON-RPC, standard library only — no `pip install mcp`. Every tool forwards to `gh_safe.py` as a subprocess, so the safety boundary stays in one file and a second entry point cannot drift.
 
 Returns: `content[0].text` is always JSON. `{"ok": false, …}` becomes `isError: true`, which most clients show as a failed call rather than as data — deliberate, so a refusal is not mistaken for a result.
 
@@ -20,22 +20,23 @@ Returns: `content[0].text` is always JSON. `{"ok": false, …}` becomes `isError
 | `github_repo_info` | `repo`, `readme` | metadata, optional README |
 | `github_list_tree` | `repo`, `path`, `ref` | directory listing |
 | `github_read_file` | `repo`, `path`, `ref` | file text |
-| `github_read_diff` | `pr` \| `commit` \| `compare` | changed files, added-line findings with line numbers, verdict |
+| `github_read_diff` | `pr` \| `commit` \| `compare`, `require_signature` | changed files, added-line findings with line numbers, commit signature status, verdict |
 | `github_list_releases` | `repo` | releases with asset sizes and URLs |
 
-`github_read_diff` takes exactly one of `pr`, `commit` (SHA or `latest`), `compare` (`A...B`). Body text is not scanned: the finding is about code that would run, and a changelog is prose.
+`github_read_diff` takes exactly one of `pr`, `commit` (SHA or `latest`), `compare` (`A...B`). Body text is not scanned: the finding is about code that would run, and a changelog is prose. Adding `require_signature` turns an unverified commit into at least `REVIEW` — a signature proves who signed, not that the code is safe.
 
 ## Quarantine only (writes inside the sandbox)
 
 | Tool | Arguments | Notes |
 | --- | --- | --- |
-| `github_download` | `repo`, `asset` \| `path`, `ref` | lands in the sandbox, Mark-of-the-Web set, scanned |
+| `github_download` | `repo`, `asset` \| `path`, `ref`, `sha256`, `ttl_minutes` | lands in the sandbox, Mark-of-the-Web set, scanned; a digest mismatch deletes the file and returns `BLOCK` |
 | `github_inspect_archive` | `item` | manifest listing; no extraction |
 | `github_extract_lazy` | `item` | extracts only inert files, refuses executables |
-| `github_export` | `item`, `dest` | copy out, after a verdict |
+| `github_export` | `item`, `dest` | copy out, after a verdict; expired items are refused |
 | `github_scan_path` | `path` | rescan an already-downloaded item |
-| `github_sandbox_list` | — | what is in quarantine, how much space |
-| `github_sandbox_purge` | `all` \| `item` | verified removal, per file |
+| `github_report` | `item`, `write_to`, `markdown_file` | one item as a conclusion: source, integrity, AV, findings, expiry, plus pasteable Markdown |
+| `github_sandbox_list` | — | what is in quarantine, how much space, which items expired |
+| `github_sandbox_purge` | `all` \| `item`, `expired` | verified removal, per file; `expired` clears only expired items |
 
 ## Client wiring
 

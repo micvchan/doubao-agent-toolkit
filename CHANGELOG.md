@@ -2,9 +2,37 @@
 
 倒序记录。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [0.5.0] - 2026-12-02
+
+补三件最常被追问、也最容易含糊过去的事：**这份东西是不是我要的那一份**、**它还能在沙箱里躺多久**、**这个提交是谁签的**。顺带把「说清结论」变成一个命令。
+
+### 新增
+
+- `fetch --sha256 <64 位 hex>` —— 钉死期望摘要。下完对不上就删文件、判 `BLOCK`、`risk_kinds` 记 `digest-mismatch`，并且**跳过**杀毒与静态体检：拿到的不是声明的那份东西，后面的命中都没有意义。
+- `--asset` 下载时自动取 GitHub release 附件 API 报的 `digest` 当期望值。manifest 新增 `integrity{algorithm, actual, expected, source, match}`，`source` 只有三种：`pinned`（用户钉的）、`api-digest`（GitHub 报的）、`none`（谁都没声明）。`none` 时就只有下载时自己算的值，不能对外说「校验过来源」。
+- 隔离区 TTL：`fetch --ttl <分钟>`，默认 1440，`AGENT_GITHUB_TTL_MIN` / `DOUBAO_GITHUB_TTL_MIN` 可改，`0` = 不过期。manifest 记 `created_epoch` / `ttl_min` / `expires_epoch` / `expires_at`。
+- `purge --expired` —— 只清过期条目，不动没过期的。
+- `report <条目> [--out <path>] [--markdown]` —— 把一个条目整理成一份结论：来源、大小、SHA-256、完整性结论、杀毒状态、到期时间、命中列表（样本截断到 120 字）、收尾判词。`--markdown` 直接写成能贴给人的文本。
+- MCP：`github_report`（`item` / `write_to` / `markdown_file`），工具数 14 → 15。
+
+### 变更
+
+- `list` 输出 `expires_at` / `expires_in_min` / `expired` / `expired_count`，不用自己算时间。
+- `export` 拒绝过期条目，返回错误码 2 并提示「重新 fetch 后导出」。旧字节不该在沙箱里躺着，然后某天被顺手复制出去。
+- `diff` 新增 `signatures{checked, verified, unverified, unknown, details[], all_verified}`，来源是 PR 的 `/pulls/{n}/commits`、单提交的 `commit.verification`、compare 的 `commits`。`--require-signature` 时存在未验签提交会把判定至少提到 `REVIEW`。文案里写清：签名只说明作者身份，不说明代码安全；未签名也不等于恶意。
+- MCP 参数：`github_download` 加 `sha256` / `ttl_minutes`，`github_read_diff` 加 `require_signature`，`github_sandbox_purge` 加 `expired`。
+
+### 修复
+
+- `scan` 曾把 `man["av"]` 写成字符串，后续读 manifest 的人拿不到 `detail`。现在存整个 dict；`report` 对旧格式做了兼容（转成 `{engine: "unknown", status}`）。
+
+### 说明
+
+- 这三项都是**证据**，不是安全承诺：摘要对上只证明「和声明的一致」，TTL 只限制「能在沙箱里待多久」，验签只证明「谁签的」。
+
 ## [Unreleased]
 
-仓库工程化，不改技能行为，所以不动版本号。
+仓库工程化，不改技能行为，所以不动版本号（这批随 0.5.0 一起发）。
 
 ### 新增
 

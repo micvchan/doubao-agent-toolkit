@@ -14,7 +14,7 @@ python skills/github-safe-fetch/scripts/mcp_server.py --selftest # 自检，不�
 
 ## 一个刻意的设计取舍
 
-MCP 层**不实现任何安全逻辑**。14 个工具全部以子进程方式转发给 `gh_safe.py`，参数原样拼成 CLI 参数。
+MCP 层**不实现任何安全逻辑**。15 个工具全部以子进程方式转发给 `gh_safe.py`，参数原样拼成 CLI 参数。
 
 理由很直接：安全边界只有一份实现，就不存在「从 MCP 这条路上少了一道检查」的可能。反过来说，如果哪天有人新增一个工具，它也必须经过同一个 CLI，域名白名单和隔离区照样生效。
 
@@ -36,12 +36,15 @@ MCP 层**不实现任何安全逻辑**。14 个工具全部以子进程方式转
 | `github_extract_lazy` | 落沙箱 | 只解出惰性文件，可执行与脚本不解 |
 | `github_export` | 写用户目录 | 把 `PASS` 的惰性文件复制出沙箱 |
 | `github_scan_path` | 读 | 重扫条目或任意本地路径，只体检不处置 |
-| `github_sandbox_list` | 读 | 隔离区内容与占用 |
-| `github_sandbox_purge` | 删沙箱 | 清理，回读验证，删不掉报 `failed` |
+| `github_report` | 读（可另存） | 把一个条目整理成结论：来源、摘要校验、杀毒、命中、到期，附可粘贴的 Markdown |
+| `github_sandbox_list` | 读 | 隔离区内容、占用，以及哪些条目已过期 |
+| `github_sandbox_purge` | 删沙箱 | 清理，回读验证，删不掉报 `failed`；`expired=true` 只清过期条目 |
 
 只有三个工具会写盘，且都在隔离区内；唯一能写到隔离区外的是 `github_export`，条件是该条目判定为 `PASS` 且文件类型为惰性数据。没有任何工具会执行、安装或注册下载内容。
 
 `github_read_diff` 也属于只读那一档：它只取 GitHub 的 diff 文本，在内存里对**新增行**跑一遍下载体检用的同一套规则（`curl \| sh`、`Add-MpPreference`、`schtasks` 等），返回 `verdict` 与命中行号。用来回答「这次更新安不安全」，而不是「这个文件有没有毒」。
+
+`github_download` 另有两个参数：`sha256` 钉死期望摘要（不符即 `BLOCK`，文件被删，不做体检），`ttl_minutes` 设隔离区保留时长（默认 1440，`0` = 不过期）。`github_read_diff` 的 `require_signature` 把「提交未验签」从备注变成闸门：存在未验签提交时判定至少 `REVIEW`。
 
 ## 客户端配置
 

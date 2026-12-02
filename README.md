@@ -65,7 +65,7 @@ Re-running the PowerShell installer with `-Force` overwrites files one by one an
 
 ## Use it from any MCP client
 
-`skills/github-safe-fetch/scripts/mcp_server.py` is a stdio MCP server, standard library only — no `pip install mcp`, no separate service, no listening port. It exposes 14 tools (search, repo info, tree, read, **diff**, releases, download, inspect, extract, export, rescan, list, purge, doctor).
+`skills/github-safe-fetch/scripts/mcp_server.py` is a stdio MCP server, standard library only — no `pip install mcp`, no separate service, no listening port. It exposes 15 tools (search, repo info, tree, read, **diff**, releases, download, inspect, extract, export, rescan, **report**, list, purge, doctor).
 
 Claude Desktop / Cursor / any client with an `mcpServers` block:
 

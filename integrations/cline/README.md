@@ -6,7 +6,7 @@ Cline 有两样别家没有的东西，都在这个目录里用上了。
 
 ## 1. `autoApprove`：按工具授权，而不是按"整个服务器"
 
-`autoApprove: []` 是刻意的默认值。别偷懒整条 `"autoApprove": ["github-safe-fetch"]`——那等于把 14 个工具一次性放行，包括会往磁盘写东西的 `fetch`。建议只放行纯读的：
+`autoApprove: []` 是刻意的默认值。别偷懒整条 `"autoApprove": ["github-safe-fetch"]`——那等于把 15 个工具一次性放行，包括会往磁盘写东西的 `fetch`。建议只放行纯读的：
 
 ```json
 "autoApprove": ["github-safe-fetch_read", "github-safe-fetch_tree", "github-safe-fetch_doctor", "github-safe-fetch_list_releases"]

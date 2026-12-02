@@ -7,7 +7,7 @@ title: MCP 工具
 
 [English](mcp-tools.md)
 
-14 个工具，stdio JSON-RPC，只用标准库——不需要 `pip install mcp`。每个工具都以子进程方式转发给 `gh_safe.py`，所以安全边界仍只在一个文件里，第二个入口没法漂移。
+15 个工具，stdio JSON-RPC，只用标准库——不需要 `pip install mcp`。每个工具都以子进程方式转发给 `gh_safe.py`，所以安全边界仍只在一个文件里，第二个入口没法漂移。
 
 返回约定：`content[0].text` 永远是 JSON。`{"ok": false, …}` 会变成 `isError: true`，多数客户端会把它显示成调用失败而不是数据——这是故意的，免得「拒绝」被当成「结果」。
 
@@ -20,22 +20,23 @@ title: MCP 工具
 | `github_repo_info` | `repo`、`readme` | 元信息，可选 README |
 | `github_list_tree` | `repo`、`path`、`ref` | 目录列表 |
 | `github_read_file` | `repo`、`path`、`ref` | 文件文本 |
-| `github_read_diff` | `pr` \| `commit` \| `compare` | 改动文件、新增行命中（带行号）、判定 |
+| `github_read_diff` | `pr` \| `commit` \| `compare`、`require_signature` | 改动文件、新增行命中（带行号）、提交验签情况、判定 |
 | `github_list_releases` | `repo` | release 与附件大小、地址 |
 
-`github_read_diff` 三个参数只能给一个：`pr`、`commit`（SHA 或 `latest`）、`compare`（`A...B`）。PR 正文不扫：判定关心的是会跑的代码，changelog 是散文。
+`github_read_diff` 三个参数只能给一个：`pr`、`commit`（SHA 或 `latest`）、`compare`（`A...B`）。PR 正文不扫：判定关心的是会跑的代码，changelog 是散文。加了 `require_signature`，未验签提交会把判定至少提到 `REVIEW`——签名证明是谁签的，不证明代码安全。
 
 ## 只进隔离区（在沙箱里写）
 
 | 工具 | 参数 | 说明 |
 | --- | --- | --- |
-| `github_download` | `repo`、`asset` \| `path`、`ref` | 落到沙箱、打 Mark-of-the-Web、体检 |
+| `github_download` | `repo`、`asset` \| `path`、`ref`、`sha256`、`ttl_minutes` | 落到沙箱、打 Mark-of-the-Web、体检；摘要不符则删文件并返回 `BLOCK` |
 | `github_inspect_archive` | `item` | 出清单，不解包 |
 | `github_extract_lazy` | `item` | 只解惰性文件，拒绝可执行文件 |
-| `github_export` | `item`、`dest` | 判定后拷出 |
+| `github_export` | `item`、`dest` | 判定后拷出；过期条目不导出 |
 | `github_scan_path` | `path` | 重扫已下载的东西 |
-| `github_sandbox_list` | — | 隔离区里有什么、占多少空间 |
-| `github_sandbox_purge` | `all` \| `item` | 逐文件核对后删除 |
+| `github_report` | `item`、`write_to`、`markdown_file` | 把一个条目整理成结论：来源、完整性、杀毒、命中、到期，附可粘贴的 Markdown |
+| `github_sandbox_list` | — | 隔离区里有什么、占多少空间、哪些已过期 |
+| `github_sandbox_purge` | `all` \| `item`、`expired` | 逐文件核对后删除；`expired` 只清过期条目 |
 
 ## 客户端接线
 

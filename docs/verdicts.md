@@ -28,3 +28,9 @@ A deletion cannot execute. Judging removed lines would produce false alarms on e
 ## When `patch_missing` appears
 
 Binary files, generated files, and diffs beyond the character budget have no patch to scan. The response lists them under `patch_missing` and the overall verdict drops to `REVIEW` — "I could not look" must never read like "I looked and it was fine".
+
+## Two results that are not verdicts
+
+A **digest mismatch** is the one case where the file is destroyed before any scan runs. `fetch --sha256 …` (or a release asset with a GitHub-reported digest) states what the bytes *should* be; if the download is not that, it is deleted, `verdict` is `BLOCK`, and `risk_kinds` carries `digest-mismatch`. Scanning would be theatre: the findings would describe some file you never asked for.
+
+An **expired quarantine item** is refused at `export` with an error code, not a verdict. A verdict from an hour ago describes evidence that has since aged out; the honest move is to fetch again. `scan` still works on expired items — reading a stale local file changes nothing outside the sandbox.

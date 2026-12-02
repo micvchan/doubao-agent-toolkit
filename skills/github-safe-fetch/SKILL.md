@@ -43,18 +43,30 @@ python "$S" releases owner/repo           # release 列表 + 附件（标出附�
 python "$S" diff owner/repo --pr 12       # 看 PR 改了什么，只扫新增行
 python "$S" diff owner/repo --commit latest          # 最新一次提交改了什么
 python "$S" diff owner/repo --compare v1.2.0...v1.3.0  # 两个版本之间改了什么
+python "$S" diff owner/repo --commit latest --require-signature  # 提交必须全部验签
 python "$S" fetch owner/repo --path <仓库内文件>     # 下单个文件，自动体检
 python "$S" fetch owner/repo --asset <附件名>        # 下 release 附件（可加 --ref v1.2.3）
+python "$S" fetch owner/repo --asset <附件名> --sha256 <64位hex>  # 钉死摘要，不符即 BLOCK
 python "$S" fetch owner/repo --zip                   # 下整包源码（默认 HEAD）
+python "$S" fetch owner/repo --zip --ttl 30          # 只保留 30 分钟；0 = 不过期
 python "$S" inspect <条目>                # 压缩包清单体检，不解包
 python "$S" extract <条目>                # 只解出文本/图片/音视频，可执行与脚本一律不解
-python "$S" export <条目> <目录>          # 把 PASS 的惰性文件复制出沙箱
+python "$S" export <条目> <目录>          # 把 PASS 的惰性文件复制出沙箱（过期条目会被拒）
+python "$S" report <条目>                 # 一个条目整理成结论：来源、摘要、杀毒、命中、到期
+python "$S" report <条目> --out notes.md --markdown  # 直接写成可粘贴的 Markdown
 python "$S" scan <条目|任意本地路径>       # 重扫
-python "$S" list                          # 看隔离区里有什么、占多少空间
+python "$S" list                          # 看隔离区里有什么、占多少空间、哪些过期
 python "$S" purge --all                   # 清理（会回读验证，删不掉会如实报 failed）
+python "$S" purge --expired               # 只清过期的条目
 ```
 
 `fetch` 一次完成：域名白名单校验 → 限速下载 → 记录 sha256/大小/来源 → 打 Mark-of-the-Web → 静态体检，返回 `verdict`。
+
+**完整性与寿命**：`fetch` 会带上 `integrity`（`actual` / `expected` / `source` / `match`）与 `expires_at`。`expected` 来自两处——用户钉死的 `--sha256`，或 GitHub 给该 release 附件报的 `digest`；两者都没有时 `source` 是 `none`，那就只有下载时自己算的值，不能对外说「校验过来源」。摘要不符时文件会被**删掉**并按 `BLOCK` / `risk_kinds: ["digest-mismatch"]` 记录，不做体检——拿到的不是声明的那份东西，后续命中都没有意义。
+
+隔离区默认保留 24 小时（`AGENT_GITHUB_TTL_MIN` 可改，单位分钟）。过期条目 `scan` 仍可跑，但 `export` 会被拒：旧字节不该在沙箱里躺着然后某天被复制出去。要留就重新 `fetch`。
+
+`diff` 还会返回 `signatures`：`verified` / `unverified` / `unknown` 计数与每个提交的 `reason`。签名只说明「这个提交确实由那把钥匙签的」，**不说明代码安全**；未签名也不等于恶意。要当闸门用就加 `--require-signature`，此时存在未验签提交会把判定至少提到 `REVIEW`。
 
 不需要 `gh` 也能用：默认走标准库直连 GitHub REST（匿名 60 次/小时；设了 `GH_TOKEN` 就是 5000 次/小时），装了并登录了 `gh` 会自动复用它的令牌。`gh api` 只是网络层失败时的兜底。任何命令都可加 `--api rest` / `--api gh` 强制指定通道。
 
@@ -72,11 +84,14 @@ python "$S" purge --all                   # 清理（会回读验证，删不掉
 
 ## 报告给用户的内容
 
-1. 来源：`owner/repo`、版本或 tag、文件直链、sha256
+1. 来源：`owner/repo`、版本或 tag、文件直链、sha256，以及有没有可对照的声明摘要
 2. 判定：`PASS`/`REVIEW`/`BLOCK` 加一句话理由
 3. 风险画像：类型（脚本？安装包？压缩包？）、需要什么权限、是否联网或要管理员
-4. 项目可信度：star、最近提交、是否归档、license、release 是否有签名
+4. 项目可信度：star、最近提交、是否归档、license、commit 是否验签
 5. 建议：能读就只读；要跑就去云主机；不许跑就直说
+6. 到期：隔离区里还能留多久
+
+条目已经在沙箱里时，直接 `report <条目>` 拿一份现成的：它把这些字段连同命中样本、杀毒状态、到期时间一次给全，加 `--out x.md --markdown` 就是能贴给人看的版本。别自己拼一份摘要再漏掉杀毒状态。
 
 不要把 `findings` 的原始样本整段贴给用户（可能是混淆代码），用中文说人话：「这段脚本会从远程地址拉内容并直接执行」。
 
@@ -95,7 +110,7 @@ python "$S" purge --all                   # 清理（会回读验证，删不掉
 
 这套东西不绑豆包：`scripts/gh_safe.py` 是输出 JSON 的普通 CLI，只要求 Python 3.10+。
 
-- **支持 MCP 的客户端**（Claude Desktop、Cursor、任何 `mcpServers` 配置）：起 `scripts/mcp_server.py`，14 个工具一次挂上，用法见 `references/mcp.md`。
+- **支持 MCP 的客户端**（Claude Desktop、Cursor、任何 `mcpServers` 配置）：起 `scripts/mcp_server.py`，15 个工具一次挂上，用法见 `references/mcp.md`。
 - **技能体系不同的 Agent**（Claude Code 等）：把本目录放进去，frontmatter 的 `name` / `description` 就是触发契约。
 - **什么都不认的 Agent**：让模型直接调 CLI，命令表就在上面。
 

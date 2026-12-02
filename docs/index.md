@@ -18,7 +18,7 @@ Let an AI agent use open source from GitHub **without handing your machine to wh
 - [Safety model](safety-model.md) — what the boundary actually is, and what it is not.
 - [Verdicts](verdicts.md) — `PASS` / `REVIEW` / `BLOCK`, and what each one does not promise.
 - [Detection rules](detection-rules.md) — all 23 rules, what they catch, where they produce false positives.
-- [MCP tools](mcp-tools.md) — 14 tools, all read-only or quarantine-only, with client setup.
+- [MCP tools](mcp-tools.md) — 15 tools, all read-only or quarantine-only, with client setup.
 - [Hosts](hosts.md) — eleven adapters, one per host, each using that host's own mechanism.
 - [How we answer issues](issue-triage.md) — what state every issue ends in, and what a reply must contain.
 

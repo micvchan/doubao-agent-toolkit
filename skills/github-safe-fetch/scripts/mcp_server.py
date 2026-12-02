@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 PROTOCOL = "2025-06-18"
 CORPUS_PROTOCOL = ("2024-11-05", "2025-03-26", "2025-06-18")
 SCRIPT = Path(__file__).resolve().parent / "gh_safe.py"
@@ -63,6 +63,10 @@ def _build_download(a):
         argv += ["--name", str(a["name"])]
     if a.get("max_mb"):
         argv += ["--max-mb", str(int(a["max_mb"]))]
+    if a.get("sha256"):
+        argv += ["--sha256", str(a["sha256"])]
+    if a.get("ttl_minutes") is not None:
+        argv += ["--ttl", str(int(a["ttl_minutes"]))]
     if a.get("scan") is False:
         argv.append("--no-av")
     return argv
@@ -81,6 +85,8 @@ def _build_diff(a):
     argv += ["--max-files", str(int(a.get("max_files", 20)))]
     if a.get("patch") is False:
         argv.append("--no-patch")
+    if a.get("require_signature"):
+        argv.append("--require-signature")
     return argv
 
 
@@ -161,6 +167,8 @@ TOOLS = [
             "max_files": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
             "patch": {"type": "boolean", "default": True,
                       "description": "false = findings and stats only, no patch text"},
+            "require_signature": {"type": "boolean", "default": False,
+                                  "description": "every commit must be signature-verified, else verdict is at least REVIEW"},
         },
         ["repo"],
         _build_diff,
@@ -180,7 +188,9 @@ TOOLS = [
         "github_download",
         "Download a repo file, a release asset, a source zip, or an allow-listed URL into the isolated sandbox, "
         "then scan it. Returns verdict PASS / REVIEW / BLOCK. Nothing is ever executed, unpacked or installed. "
-        "Give exactly one of path / asset / zip / url. 下载到隔离区并体检，绝不执行。",
+        "Give exactly one of path / asset / zip / url. Pass sha256 to pin the expected digest: a mismatch is "
+        "BLOCK and the file is deleted, not scanned. ttl_minutes sets how long the item lives in the sandbox. "
+        "下载到隔离区并体检，绝不执行；可用 sha256 钉死摘要、ttl_minutes 设定保留时长。",
         {
             "repo": {"type": "string", "description": "owner/repo (needed unless url is given)"},
             "path": {"type": "string", "description": "single file path inside the repo"},
@@ -190,6 +200,9 @@ TOOLS = [
             "ref": {"type": "string", "description": "branch / tag; 'latest' for assets"},
             "name": {"type": "string", "description": "override the saved file name"},
             "max_mb": {"type": "integer", "minimum": 1, "maximum": 200, "default": 200},
+            "sha256": {"type": "string", "description": "expected digest (64 hex, sha256: prefix ok)"},
+            "ttl_minutes": {"type": "integer", "minimum": 0, "default": 1440,
+                            "description": "sandbox lifetime in minutes; 0 = never expires"},
             "scan": {"type": "boolean", "default": True,
                      "description": "false = static rules only, skip the antivirus engine"},
         },
@@ -238,20 +251,42 @@ TOOLS = [
         lambda a: ["scan", str(a["target"])] + ([] if a.get("scan", True) else ["--no-av"]),
     ),
     _tool(
+        "github_report",
+        "Turn one sandbox item into a self-contained conclusion: where it came from, its SHA-256 and whether it "
+        "matched a declared digest, the antivirus result, every rule hit with a sample, the expiry time, and what "
+        "the verdict allows. Returns JSON plus a Markdown block you can paste into an issue or hand to a human. "
+        "把一个条目整理成可交付的结论（JSON + 可粘贴的 Markdown）。",
+        {
+            "item": {"type": "string", "description": "sandbox item id or absolute path"},
+            "write_to": {"type": "string", "description": "optional file path to write the report to"},
+            "markdown_file": {"type": "boolean", "default": False,
+                              "description": "when write_to is set, write Markdown instead of JSON"},
+        },
+        ["item"],
+        lambda a: ["report", str(a["item"])]
+                  + (["--out", str(a["write_to"])] if a.get("write_to") else [])
+                  + (["--markdown"] if a.get("markdown_file") else []),
+    ),
+    _tool(
         "github_sandbox_list",
-        "List what is currently in the sandbox and how much space it takes. 看隔离区内容与占用。",
+        "List what is currently in the sandbox, how much space it takes, and which items are past their TTL. "
+        "看隔离区内容、占用与哪些条目已过期。",
         {}, [], lambda a: ["list"],
     ),
     _tool(
         "github_sandbox_purge",
         "Delete sandbox items. Verifies each deletion by reading the directory back and reports anything that "
-        "could not be removed instead of claiming success. 清理隔离区，删不掉会如实报 failed。",
+        "could not be removed instead of claiming success. expired=true deletes only items past their TTL. "
+        "清理隔离区，删不掉会如实报 failed；expired=true 只清过期条目。",
         {
             "all": {"type": "boolean", "default": False},
+            "expired": {"type": "boolean", "default": False},
             "days": {"type": "integer", "minimum": 0, "default": 7},
         },
         [],
-        lambda a: ["purge"] + (["--all"] if a.get("all") else ["--days", str(int(a.get("days", 7)))]),
+        lambda a: (["purge", "--all"] if a.get("all")
+                   else (["purge", "--expired"] if a.get("expired")
+                         else ["purge", "--days", str(int(a.get("days", 7)))])),
     ),
 ]
 

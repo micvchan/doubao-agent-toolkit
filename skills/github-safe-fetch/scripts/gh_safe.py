@@ -45,6 +45,17 @@ SYSTEM_GUARD = [
     r"/boot",
 ]
 
+# 隔离区条目的默认寿命（分钟）。0 表示不过期。
+# 理由：隔离区里的东西是「可疑但对本机无害」的文件，留着越久，被别的东西翻出来
+# 使用的机会越大。24 小时足够一次排查，也短到不会变成永久垃圾场。
+def default_ttl_minutes() -> int:
+    raw = os.environ.get("AGENT_GITHUB_TTL_MIN") or os.environ.get("DOUBAO_GITHUB_TTL_MIN") or "1440"
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 1440
+
+
 
 # ---------------------------------------------------------------- 基础设施
 
@@ -132,6 +143,30 @@ def get_manifest(item: Path) -> dict:
     if not f.is_file():
         out({"ok": False, "error": f"不是有效沙箱条目（缺少 manifest.json）: {item}"}, 2)
     return json.loads(f.read_text(encoding="utf-8"))
+
+
+def expiry_of(man: dict) -> dict:
+    """条目的到期状态。manifest 里没有 expires_epoch 的旧条目视为「不过期」。"""
+    exp = man.get("expires_epoch")
+    if not exp:
+        return {"expires_at": None, "expires_in_min": None, "expired": False}
+    now = time.time()
+    left = int((float(exp) - now) // 60)
+    return {
+        "expires_at": man.get("expires_at"),
+        "expires_in_min": left if left > 0 else 0,
+        "expired": now >= float(exp),
+    }
+
+
+def parse_digest(value: str | None) -> str | None:
+    """把 API 的 digest（sha256:xxx）或用户给的裸 hex 归一成小写 hex。"""
+    if not value:
+        return None
+    v = str(value).strip().lower()
+    if v.startswith("sha256:"):
+        v = v.split(":", 1)[1]
+    return v if re.fullmatch(r"[0-9a-f]{64}", v) else None
 
 
 def resolve_item(arg: str) -> Path:
@@ -364,6 +399,7 @@ def cmd_diff(args):
     max_files = max(1, min(int(args.max_files), 100))
     meta = {"scope": None}
     files = []
+    commit_objs = []
     listed_total = 0
 
     if args.pr:
@@ -380,6 +416,10 @@ def cmd_diff(args):
         })
         files = api_json(f"/repos/{repo}/pulls/{int(args.pr)}/files?per_page=100") or []
         listed_total = len(files)
+        try:
+            commit_objs = api_json(f"/repos/{repo}/pulls/{int(args.pr)}/commits?per_page=100") or []
+        except SystemExit:
+            commit_objs = []
 
     elif args.compare:
         spec = str(args.compare)
@@ -398,6 +438,7 @@ def cmd_diff(args):
         })
         files = cmp.get("files") or []
         listed_total = len(files)
+        commit_objs = cmp.get("commits") or []
 
     elif args.commit:
         sha = str(args.commit)
@@ -418,6 +459,7 @@ def cmd_diff(args):
         })
         files = detail.get("files") or []
         listed_total = len(files)
+        commit_objs = [detail]
     else:
         out({"ok": False, "error": "必须给 --pr / --commit / --compare 之一"}, 2)
 
@@ -458,12 +500,29 @@ def cmd_diff(args):
     risky_paths = [r["path"] for r in rows if r["risk"] in ("binary", "script")]
     missing = [r["path"] for r in rows if r["patch_missing"]]
 
+    # 提交签名：GitHub 在 commit.verification 里给出 verified 与 reason。
+    # 签名只证明「这个提交确实由那把钥匙签的」，不证明代码干净，也不代表作者可信。
+    sig = {"checked": 0, "verified": 0, "unverified": 0, "unknown": 0, "details": []}
+    for c in (commit_objs or [])[:100]:
+        ver = ((c.get("commit") or {}).get("verification") or {})
+        state = "verified" if ver.get("verified") is True else ("unknown" if ver.get("verified") is None else "unverified")
+        sig["checked"] += 1
+        sig[state] += 1
+        if len(sig["details"]) < 10:
+            sig["details"].append({"sha": (c.get("sha") or "")[:12], "state": state,
+                                   "reason": ver.get("reason")})
+    sig["all_verified"] = bool(sig["checked"]) and sig["verified"] == sig["checked"]
+
     if counts["critical"] or counts["high"]:
         verdict = "BLOCK"
     elif counts["medium"] or risky_paths or missing:
         verdict = "REVIEW"
     else:
         verdict = "PASS"
+
+    if getattr(args, "require_signature", False) and not sig["all_verified"]:
+        if verdict == "PASS":
+            verdict = "REVIEW"
 
     notes = ["只扫新增行（+ 行）；删除行不参与判定，因为能执行的代码是加进去的"]
     if missing:
@@ -474,6 +533,11 @@ def cmd_diff(args):
         notes.append(f"共 {listed_total} 个文件，只看了前 {len(rows)} 个（--max-files 可调）")
     if meta["scope"] == "compare" and meta.get("status") == "diverged":
         notes.append("两个提交已经分叉（diverged），这次比较的是共同祖先以来的改动")
+    if sig["checked"] and not sig["all_verified"]:
+        notes.append(f"提交签名：{sig['verified']}/{sig['checked']} 已验签。签名只说明作者身份，"
+                     "不说明代码安全；未签名也不等于恶意。要看强制验签的结果，加 --require-signature")
+    if getattr(args, "require_signature", False) and not sig["all_verified"]:
+        notes.append("--require-signature 已开启：存在未验签或未知状态的提交，判定被提到 REVIEW")
 
     out({
         "ok": True,
@@ -485,6 +549,7 @@ def cmd_diff(args):
                   "findings": counts, "hits": len(all_hits)},
         "verdict": verdict,
         "top_severity": top,
+        "signatures": sig,
         "findings": all_hits[:40],
         "files": rows,
         "notes": notes,
@@ -501,6 +566,17 @@ def cmd_fetch(args):
 
     if not repo and not url:
         out({"ok": False, "error": "需要 owner/repo 或 --url"}, 2)
+
+    # 期望摘要：优先用户钉死的 --sha256，其次 GitHub 给该附件报的 digest。
+    # 两者都没有时，完整性只能是「下载时自己算的那个值」，不能假装验过来源。
+    expected_hex = None
+    digest_source = "none"
+    if args.sha256:
+        expected_hex = parse_digest(args.sha256)
+        if not expected_hex:
+            out({"ok": False, "error": "--sha256 需要 64 位十六进制（可带 sha256: 前缀）"}, 2)
+        digest_source = "pinned"
+
 
     if url:
         parts = urllib.parse.urlsplit(url)
@@ -524,6 +600,10 @@ def cmd_fetch(args):
         url = match[0]["browser_download_url"]
         filename = match[0]["name"]
         ref = ref or "latest"
+        if not expected_hex:
+            # 新附件才带 digest；老 release 没有，就只能记「未声明」
+            expected_hex = parse_digest(match[0].get("digest"))
+            digest_source = "api-digest" if expected_hex else "none"
     elif rel_path:
         ref = ref or api_json(f"/repos/{repo}").get("default_branch")
         url = f"https://raw.githubusercontent.com/{repo}/{urllib.parse.quote(ref)}/{urllib.parse.quote(rel_path.lstrip('/'))}"
@@ -545,6 +625,51 @@ def cmd_fetch(args):
     dl = download(url, files_dir / filename, max_bytes=args.max_mb * 1024 * 1024)
     target = files_dir / filename
 
+    ttl_min = args.ttl if args.ttl is not None else default_ttl_minutes()
+    now = time.time()
+    expiry = {
+        "created_epoch": int(now),
+        "ttl_min": int(ttl_min),
+        "expires_epoch": (now + ttl_min * 60) if ttl_min else None,
+        "expires_at": (time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now + ttl_min * 60))) if ttl_min else None,
+    }
+
+    integrity = {
+        "algorithm": "sha256",
+        "actual": dl["sha256"],
+        "expected": expected_hex,
+        "source": digest_source,
+        "match": (dl["sha256"] == expected_hex) if expected_hex else None,
+    }
+
+    # 内容与声明的摘要不符时不进入体检：摘要不符说明拿到的不是声明的那份东西，
+    # 后面所有规则命中都没有意义。直接删掉文件，按 BLOCK 记录。
+    if expected_hex and dl["sha256"] != expected_hex:
+        try:
+            target.unlink(missing_ok=True)
+        except Exception:
+            pass
+        manifest = {
+            "version": 1,
+            "item_id": item_id,
+            "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "source": {"repo": repo or None, "ref": ref, "path": rel_path, "url": url},
+            "file": filename,
+            "sha256": dl["sha256"],
+            "size": dl["size"],
+            "verdict": "BLOCK",
+            "risk_kinds": ["digest-mismatch"],
+            "av": {"engine": "none", "status": "skipped", "detail": "摘要不符，未做病毒扫描"},
+            "integrity": integrity,
+            **expiry,
+            "notes": [f"内容摘要与声明的 {expected_hex[:16]}… 不符（实际 {dl['sha256'][:16]}…）："
+                      "传输被改过，或附件在 GitHub 侧已被替换。文件已删除，不要再用这次下载的结果。"],
+        }
+        put_manifest(item, manifest)
+        out({"ok": True, "item_id": item_id, "dir": str(item), "file": str(target),
+             "verdict": "BLOCK", "risk_kinds": ["digest-mismatch"],
+             "sha256": dl["sha256"], "integrity": integrity, "notes": manifest["notes"]})
+
     # 卡巴斯基的实时防护会在文件落地的瞬间就把它处理掉，这种情况本身就是最强结论
     if not target.exists():
         manifest = {
@@ -558,12 +683,14 @@ def cmd_fetch(args):
             "verdict": "BLOCK",
             "risk_kinds": ["removed-by-av"],
             "av": {"engine": "system", "status": "threat", "detail": "文件落地后立即消失，判定为本机杀毒实时防护已处置"},
+            "integrity": integrity,
+            **expiry,
             "notes": ["下载完成后文件立刻被本机杀毒删除或隔离，说明它已命中特征库；不再提供任何后续操作"],
         }
         put_manifest(item, manifest)
         out({"ok": True, "item_id": item_id, "dir": str(item), "file": str(target),
              "verdict": "BLOCK", "sha256": dl["sha256"], "size": dl["size"],
-             "av": manifest["av"], "notes": manifest["notes"]})
+             "av": manifest["av"], "integrity": integrity, "notes": manifest["notes"]})
 
     scan = scanner.scan_path(target, use_av=not args.no_av)
     (item / "scan.json").write_text(json.dumps(scan, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -578,6 +705,8 @@ def cmd_fetch(args):
         "verdict": scan["verdict"],
         "risk_kinds": scan["risk_kinds"],
         "av": scan["av"],
+        "integrity": integrity,
+        **expiry,
         "notes": scan["notes"],
     }
     put_manifest(item, manifest)
@@ -585,7 +714,9 @@ def cmd_fetch(args):
     out({"ok": True, "item_id": item_id, "dir": str(item), "file": str(target),
          "verdict": scan["verdict"], "risk_kinds": scan["risk_kinds"],
          "sha256": dl["sha256"], "size": dl["size"],
+         "integrity": integrity,
          "av": scan["av"],
+         "expires_at": expiry["expires_at"], "expires_in_min": ttl_min or None,
          "findings": [{"rule": f["rule"], "severity": f["severity"], "note": f["note"], "sample": f["sample"]}
                       for r in scan["files"] for f in r["findings"]][:15],
          "archive_flags": [{"file": os.path.basename(r["path"]), "flags": r["archive"].get("flags")}
@@ -608,7 +739,7 @@ def cmd_scan(args):
     (item / "scan.json").write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
     man = get_manifest(item)
     man["verdict"] = res["verdict"]
-    man["av"] = res["av"].get("status")
+    man["av"] = res["av"]
     put_manifest(item, man)
     out({"ok": True, "item_id": item.name, "verdict": res["verdict"], **{k: res[k] for k in ("risk_kinds", "av", "notes", "top_severity")},
          "findings": [{"rule": f["rule"], "severity": f["severity"], "note": f["note"], "sample": f["sample"]}
@@ -690,6 +821,11 @@ def cmd_export(args):
     dest.mkdir(parents=True, exist_ok=True)
 
     man = get_manifest(item)
+    exp = expiry_of(man)
+    if exp["expired"]:
+        out({"ok": False,
+             "error": f"条目已过期（{exp['expires_at']}），隔离区里的旧文件不许再落出去；重新 fetch 后导出",
+             "expires_at": exp["expires_at"]}, 2)
     copied, blocked = [], []
     for p in (item / "files").rglob("*"):
         if not p.is_file():
@@ -710,6 +846,7 @@ def cmd_export(args):
 def cmd_list(_args):
     root = sandbox_root()
     rows = []
+    expired_count = 0
     for d in sorted((root / "items").iterdir(), key=lambda x: x.name, reverse=True):
         if not d.is_dir():
             continue
@@ -717,11 +854,20 @@ def cmd_list(_args):
             m = get_manifest(d)
         except SystemExit:
             continue
-        rows.append({k: m.get(k) for k in ("item_id", "created", "verdict", "file", "risk_kinds", "size")} | {"repo": (m.get("source") or {}).get("repo")})
+        exp = expiry_of(m)
+        if exp["expired"]:
+            expired_count += 1
+        rows.append({k: m.get(k) for k in ("item_id", "created", "verdict", "file", "risk_kinds", "size")}
+                    | {"repo": (m.get("source") or {}).get("repo")}
+                    | {"expires_at": exp["expires_at"], "expires_in_min": exp["expires_in_min"],
+                       "expired": exp["expired"]}
+                    | {"integrity": m.get("integrity")})
         if len(rows) >= 50:
             break
     total = sum((d.stat().st_size for d in (root / "items").rglob("*") if d.is_file()), 0)
-    out({"ok": True, "sandbox_root": str(root), "items": rows, "total_bytes": total})
+    out({"ok": True, "sandbox_root": str(root), "items": rows,
+         "expired_count": expired_count, "total_bytes": total,
+         "note": "expired=true 的条目已经过期：scan 仍可用，export 会被拒绝；用 purge --expired 清掉"})
 
 
 def cmd_purge(args):
@@ -729,19 +875,155 @@ def cmd_purge(args):
     items = root / "items"
     removed, failed = [], []
     cutoff = time.time() - args.days * 86400
+
+    def doomed(d: Path) -> bool:
+        if args.all:
+            return True
+        if args.expired:
+            try:
+                return bool(expiry_of(get_manifest(d))["expired"])
+            except SystemExit:
+                return False
+        return d.stat().st_mtime <= cutoff
+
     for d in sorted(items.iterdir()):
         if not d.is_dir():
             continue
-        if not args.all and d.stat().st_mtime > cutoff:
+        if not doomed(d):
             continue
         guard_write(root, d)
         shutil.rmtree(d, ignore_errors=True)
         # 删除在本机可能被系统策略静默拦截，必须回读验证，不许谎报已清理
         (removed if not d.exists() else failed).append(d.name)
+
+    if args.all:
+        scope = "全部清理"
+    elif args.expired:
+        scope = "仅清理已过期的条目"
+    else:
+        scope = f"仅清理 {args.days} 天前的条目"
     out({"ok": True, "removed": removed, "removed_count": len(removed),
          "failed": failed, "failed_count": len(failed),
-         "note": ("全部清理" if args.all else f"仅清理 {args.days} 天前的条目")
-                 + ("；有条目被系统策略拦住，删除不掉，请手动删除目录：" + str(items) if failed else "")})
+         "note": scope + ("；有条目被系统策略拦住，删除不掉，请手动删除目录：" + str(items) if failed else "")})
+
+
+# ---------------------------------------------------------------- 结构化报告
+
+def _human_size(n) -> str:
+    try:
+        n = float(n)
+    except (TypeError, ValueError):
+        return "?"
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} GB"
+
+
+_ADVICE = {
+    "PASS": "静态规则与杀毒都没命中。这只说明这份内容没有已知问题，不代表作者可信；"
+            "数据文件可以 export，可执行文件/脚本仍然不要运行。",
+    "REVIEW": "有中危命中，或内容属于可执行/脚本/压缩包。先看命中条目再决定；"
+              "确实要运行，换一台可随时重置的机器。",
+    "BLOCK": "有高危命中，或内容与声明的摘要不符。不要导出、不要运行，也不要把这次下载的结果当作该仓库的样子。",
+}
+
+
+def cmd_report(args):
+    """把一个隔离区条目整理成可交付的结论：它是什么、从哪来、验没验过、能不能用。"""
+    item = resolve_item(args.item)
+    man = get_manifest(item)
+    scan = {}
+    scan_file = item / "scan.json"
+    if scan_file.is_file():
+        try:
+            scan = json.loads(scan_file.read_text(encoding="utf-8"))
+        except Exception:
+            scan = {}
+
+    exp = expiry_of(man)
+    integrity = man.get("integrity") or {"algorithm": "sha256", "actual": man.get("sha256"),
+                                         "expected": None, "source": "none", "match": None}
+    av_meta = man.get("av")
+    if isinstance(av_meta, str):  # 旧 manifest 里只存了 status 字符串
+        av_meta = {"engine": "unknown", "status": av_meta}
+    findings = [{"file": os.path.basename(r.get("path", "")), "rule": f.get("rule"),
+                 "severity": f.get("severity"), "note": f.get("note"), "sample": f.get("sample")}
+                for r in scan.get("files", []) for f in r.get("findings", [])]
+    verdict = man.get("verdict")
+
+    report = {
+        "item_id": man.get("item_id") or item.name,
+        "created": man.get("created"),
+        "verdict": verdict,
+        "risk_kinds": man.get("risk_kinds"),
+        "source": man.get("source"),
+        "file": man.get("file"),
+        "size": man.get("size"),
+        "size_human": _human_size(man.get("size")),
+        "sha256": man.get("sha256"),
+        "integrity": integrity,
+        "av": av_meta,
+        "expiry": {"expires_at": exp["expires_at"], "expires_in_min": exp["expires_in_min"],
+                   "expired": exp["expired"], "ttl_min": man.get("ttl_min")},
+        "findings": findings[:20],
+        "findings_total": len(findings),
+        "files": [{"name": os.path.basename(r.get("path", "")), "risk": r.get("risk"),
+                   "sha256": r.get("sha256"), "reason": r.get("reason")}
+                  for r in scan.get("files", [])][:20],
+        "advice": _ADVICE.get(verdict, "没有可用的判定"),
+        "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+
+    if integrity.get("match") is False:
+        report["advice"] = "内容与声明的摘要不符：拿到的不是声明的那份东西，文件已按 BLOCK 处理。"
+    elif integrity.get("source") == "none" and verdict in ("PASS", "REVIEW"):
+        report["advice"] += "（本次没有可对照的声明摘要，完整性只有下载时自己算的值）"
+
+    md = []
+    md.append(f"### `{report['file']}` — {verdict}")
+    md.append("")
+    src = report["source"] or {}
+    where = src.get("url") or ""
+    if src.get("repo"):
+        where = f"{src['repo']} @ {src.get('ref') or 'default'}" + (f" / {src['path']}" if src.get("path") else "")
+    md.append(f"- 来源：{where}")
+    md.append(f"- 大小：{report['size_human']}（{report['size']} bytes）")
+    md.append(f"- SHA-256：`{report['sha256']}`")
+    im = integrity
+    if im.get("match") is True:
+        md.append(f"- 完整性：与{('钉死的摘要' if im.get('source') == 'pinned' else 'GitHub 报的摘要')}一致")
+    elif im.get("match") is False:
+        md.append(f"- 完整性：**不符**（声明 `{(im.get('expected') or '')[:16]}…`，实际 `{(im.get('actual') or '')[:16]}…`）")
+    else:
+        md.append("- 完整性：没有可对照的声明摘要，只有下载时自己算的值")
+    av = report.get("av") or {}
+    md.append(f"- 杀毒：{av.get('engine')} / {av.get('status')}" + (f"（{av.get('detail')}）" if av.get("detail") else ""))
+    if exp["expires_at"]:
+        md.append(f"- 隔离区到期：{exp['expires_at']}" + ("（已过期）" if exp["expired"] else ""))
+    else:
+        md.append("- 隔离区到期：不自动过期")
+    if findings:
+        md.append("")
+        md.append("命中：")
+        for f in findings[:10]:
+            sample = (f.get("sample") or "")[:120].replace("\n", " ")
+            md.append(f"- `{f['severity']}` {f['rule']}（{f['file']}）{f.get('note')}"
+                      + (f" · `{sample}`" if sample else ""))
+    md.append("")
+    md.append(f"**结论**：{report['advice']}")
+
+    payload = {"ok": True, "report": report, "markdown": "\n".join(md)}
+    if args.out:
+        dest = Path(args.out).expanduser().resolve()
+        guard_system(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(("\n".join(md) if args.markdown else json.dumps(report, ensure_ascii=False, indent=2)),
+                        encoding="utf-8")
+        payload["written"] = str(dest)
+        payload["written_format"] = "markdown" if args.markdown else "json"
+    out(payload)
 
 
 # ---------------------------------------------------------------- 入口
@@ -797,6 +1079,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--max-files", type=int, default=20, help="最多看多少个文件（默认 20，上限 100）")
     s.add_argument("--patch-chars", type=int, default=1500, help="每个文件返回的 patch 字数上限")
     s.add_argument("--no-patch", action="store_true", help="只返回命中与统计，不带 patch 文本")
+    s.add_argument("--require-signature", action="store_true",
+                   help="提交必须全部验签；否则判定至少提到 REVIEW")
     s.set_defaults(func=cmd_diff)
 
     s = sub.add_parser("fetch", parents=[common], help="下载到沙箱并自动体检")
@@ -808,6 +1092,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--ref", default=None, help="分支/标签；--asset 时可用 latest")
     s.add_argument("--name", default=None, help="保存文件名")
     s.add_argument("--max-mb", type=int, default=200)
+    s.add_argument("--ttl", type=int, default=None,
+                   help=f"隔离区保留分钟数，0=不过期（默认 {default_ttl_minutes()}，可用 AGENT_GITHUB_TTL_MIN 改）")
+    s.add_argument("--sha256", default=None,
+                   help="钉死内容摘要（64 位 hex，可带 sha256:）；不符直接 BLOCK")
     s.add_argument("--no-av", "--no-defender", dest="no_av", action="store_true", help="跳过杀毒引擎，只做静态体检")
     s.set_defaults(func=cmd_fetch)
 
@@ -833,8 +1121,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("purge", parents=[common], help="清理沙箱")
     s.add_argument("--all", action="store_true")
+    s.add_argument("--expired", action="store_true", help="只清理已过 TTL 的条目")
     s.add_argument("--days", type=int, default=7)
     s.set_defaults(func=cmd_purge)
+
+    s = sub.add_parser("report", parents=[common], help="把一个条目整理成可交付的结论（JSON + Markdown）")
+    s.add_argument("item")
+    s.add_argument("--out", default=None, help="写到文件；不给就只返回文本")
+    s.add_argument("--markdown", action="store_true", help="--out 时写 Markdown 而不是 JSON")
+    s.set_defaults(func=cmd_report)
     return p
 
 

@@ -15,7 +15,7 @@ python integrations/install.py --target claude-code --scope user     # 装到 ~/
 
 | 文件 | 作用 |
 | --- | --- |
-| `.mcp.json` | 注册 MCP 服务器，14 个工具 |
+| `.mcp.json` | 注册 MCP 服务器，15 个工具 |
 | `.claude/hooks/guard_sandbox.py` | 真正的拦截器 |
 | `.claude/commands/gh-audit.md` | `/gh-audit owner/repo` 一条命令走完审计流程 |
 

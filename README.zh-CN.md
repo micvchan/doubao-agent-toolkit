@@ -65,7 +65,7 @@ PowerShell 安装脚本加 `-Force` 重装时会逐个文件覆盖，写完逐�
 
 ## 任何 MCP 客户端都能用
 
-`skills/github-safe-fetch/scripts/mcp_server.py` 是一个 stdio MCP 服务器，纯标准库——不用 `pip install mcp`，不起服务，不开端口。暴露 14 个工具（搜索、仓库信息、目录树、读文件、**看改动**、release、下载、清单体检、只解惰性文件、导出、重扫、列隔离区、清理、自检）。
+`skills/github-safe-fetch/scripts/mcp_server.py` 是一个 stdio MCP 服务器，纯标准库——不用 `pip install mcp`，不起服务，不开端口。暴露 15 个工具（搜索、仓库信息、目录树、读文件、**看改动**、release、下载、清单体检、只解惰性文件、导出、重扫、**结论报告**、列隔离区、清理、自检）。
 
 Claude Desktop / Cursor / 任何用 `mcpServers` 配置的客户端：
 

@@ -18,7 +18,7 @@ title: doubao-agent-toolkit 中文说明
 - [安全模型](safety-model-zh.md) —— 边界到底划在哪，以及它不是什么。
 - [判定口径](verdicts-zh.md) —— `PASS` / `REVIEW` / `BLOCK` 各代表什么，以及各自不承诺什么。
 - [检测规则](detection-rules-zh.md) —— 23 条规则抓什么、在哪里会误报。
-- [MCP 工具](mcp-tools-zh.md) —— 14 个工具，只读或只进隔离区，附客户端配置。
+- [MCP 工具](mcp-tools-zh.md) —— 15 个工具，只读或只进隔离区，附客户端配置。
 - [宿主接入](hosts-zh.md) —— 十一家，每家只用它自己的机制。
 - [Issue 处理规范](issue-triage-zh.md) —— 每个 issue 必须以什么状态结束，回复里必须有什么。
 
