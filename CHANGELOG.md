@@ -4,7 +4,7 @@ Newest first. Format follows Keep a Changelog; versions follow SemVer.
 
 [中文](CHANGELOG.zh-CN.md)
 
-## [0.7.0] - 2026-12-02 (not tagged yet)
+## [0.7.0] - 2026-12-02 
 
 A second opinion from fifty-odd engines, obtained without handing them the file.
 
@@ -42,7 +42,7 @@ A second opinion from fifty-odd engines, obtained without handing them the file.
 - `SKILL.md` gains a `## Memory` section; `docs/hosts{,-zh}.md` now says plainly that Doubao has no memory of its own.
 - Wiki gets `Install` / `Install-zh` pages and sidebar entries.
 
-## [0.6.0] - 2026-12-02 (not tagged yet)
+## [0.6.0] - 2026-12-02 
 
 Two things the static rules cannot see by construction: a dependency swapped for a look-alike, and a repository that quietly changed hands.
 
@@ -62,7 +62,7 @@ Two things the static rules cannot see by construction: a dependency swapped for
 - Same rule as `patch_missing`: a `PASS` from `diff` is a statement about the code that would run, not about the code that gets pulled in. Reading `dependencies` is what lets you say "this update also adds two packages nobody has heard of".
 - The parser is deliberately shallow: it does not resolve version ranges, does not compare lockfile trees, and does not query registries. Anything beyond "what text changed" is left to the person reading the report.
 
-## [0.5.0] - 2026-12-02 (not tagged yet)
+## [0.5.0] - 2026-12-02 
 
 Three questions that keep coming up, and that were easiest to wave through: **is this the file I asked for**, **how long may it sit in the sandbox**, **who signed this commit**. Plus: turning "state the conclusion" into a command.
 
