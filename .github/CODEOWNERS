@@ -1,0 +1,7 @@
+# 默认审查人。单人仓库，改这里等于改交接名单。
+# Default reviewer. Single-maintainer repo: editing this is editing the handover list.
+* @micvchan
+
+# 安全边界只有一份实现，改动必须被看见。
+# The safety boundary lives in one place; changes there must be seen.
+/skills/github-safe-fetch/scripts/ @micvchan

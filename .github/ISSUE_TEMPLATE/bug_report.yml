@@ -1,0 +1,65 @@
+name: Bug report / 问题反馈
+description: Something behaved differently from what the docs say. / 行为和文档写的不一样。
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security issues do not go here.** If the problem could let a downloaded file run, escape the quarantine, or disable the scanner, use [SECURITY.md](https://github.com/micvchan/doubao-agent-toolkit/blob/main/SECURITY.md) instead — privately.
+        如果问题涉及「下载的文件被跑了」「跑出隔离区」「把杀软关了」，别开 issue，按 [SECURITY.md](https://github.com/micvchan/doubao-agent-toolkit/blob/main/SECURITY.md) 私下报。
+
+  - type: input
+    id: command
+    attributes:
+      label: Command / 命令
+      description: The exact command, including flags. / 完整命令，含参数。
+      placeholder: python skills/github-safe-fetch/scripts/gh_safe.py diff cli/cli --pr 1
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected / 期望
+      placeholder: verdict=PASS, files_total=1
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual / 实际
+      description: Paste the JSON (trim the token). / 贴 JSON，把 token 去掉。
+      render: json
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Which surface / 哪一层
+      options:
+        - CLI (gh_safe.py)
+        - MCP server (mcp_server.py)
+        - Installer / 安装器
+        - Host integration / 宿主接入件 (say which in the notes)
+        - Scanner / rules / 体检规则
+        - Docs / 文档
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: Environment / 环境
+      description: OS, Python version, and the `doctor` line if you have it. / 系统、Python 版本，有 `doctor` 输出就贴上。
+      placeholder: Windows 11 · Python 3.13.18 · av=kaspersky
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else / 其他
+      description: If a host integration is involved, say that it is `docs-only` and untested here — that is expected, not a bug by itself. / 涉及宿主接入件的话，它本来就是 docs-only、本机未实测，这不算 bug。

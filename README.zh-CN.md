@@ -1,5 +1,7 @@
 # doubao-agent-toolkit
 
+[English](README.md) · **简体中文**
+
 让 AI Agent 能用 GitHub 上的开源东西，同时**不把本机交给「一行安装脚本」的作者**。
 
 > 状态：豆包是唯一实测路径（安装 / 体检 / MCP / 冒烟全过）。其余十家的接入件在 `integrations/`，按官方文档编写、**本机未实测**，用前请自行核对你装的版本。
@@ -153,6 +155,17 @@ python tests/smoke.py
 ```
 
 查四件事：源码里根本不存在执行通道（`shell=True`、`os.system`、`eval`、`startfile`）、CLI 端到端能跑、真起一个 MCP stdio 进程回答 `initialize` / `tools/list` / `tools/call`、`integrations/` 的模板齐全且钩子自测通过。会联网，需要能访问 GitHub。
+
+`python tests/offline.py` 跑不联网的那一半——不变量、接入模板、钩子闸门、diff 行号对位——CI 每次推送跑的就是它。
+
+## 参与
+
+这是个双语仓库：每个面向使用者的文档都有中英两份，改一份就该同步另一份。开发循环、测试命令、发版规矩见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+- [SECURITY.md](SECURITY.md) —— 怎么私下报漏洞，以及这个项目把什么算在范围内。
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) —— 采用 Contributor Covenant 2.1。
+- [Wiki](https://github.com/micvchan/doubao-agent-toolkit/wiki) —— 展开讲的部分：威胁模型、规则目录、MCP 工具说明、各家宿主配置。
+- [CHANGELOG.md](CHANGELOG.md) —— 每个版本改了什么、为什么。
 
 ## 已知限制
 

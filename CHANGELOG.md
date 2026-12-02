@@ -2,6 +2,23 @@
 
 倒序记录。格式参考 Keep a Changelog，版本号遵循 SemVer。
 
+## [Unreleased]
+
+仓库工程化，不改技能行为，所以不动版本号。
+
+### 新增
+
+- `tests/offline.py` —— 不联网的那一半冒烟（不变量、接入模板、钩子闸门、diff 行号对位），CI 每次推送跑它。之所以拆出来：`smoke.py` 要真下 PR patch，CI 里匿名跑会撞限流。
+- `.github/workflows/ci.yml` —— ubuntu + windows × Python 3.10 / 3.13，纯标准库，不跑 `pip install`。
+- 双语文档：`SECURITY.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`，README 两份顶部加了语言互链与「参与」段。
+- `.github/` 模板：issue 表单（bug / feature，中英同页）、PR 模板（含安全影响勾选项，不可留空）、`CODEOWNERS`、`dependabot.yml`（只跟 Actions）。
+- 仓库设置：wiki 与 Discussions 打开，私密漏洞报告入口写进 `SECURITY.md` 与 issue 模板的入口卡。
+
+### 说明
+
+- PR 模板里「新增了能执行下载内容的代码路径」这一项，勾上即拒，不留讨论空间。
+- 规则文件的定位没变：`.clinerules`、`.mdc`、`GEMINI.md` 是提示词，真正的闸门仍在 `gh_safe.py` 和隔离区。
+
 ## [0.4.0] - 2026-12-02
 
 补上最常被问的那类问题：「这次更新改了什么，安不安全」。之前只能看仓库当前状态，看不到改动本身。

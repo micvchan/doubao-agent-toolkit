@@ -1,5 +1,7 @@
 # doubao-agent-toolkit
 
+**English** · [简体中文](README.zh-CN.md)
+
 Helpers that let an AI agent work with the open-source world **without handing your machine to whoever wrote the latest one-line installer**.
 
 > Status: Doubao is the only tested path (install / scan / MCP / smoke all green). The other ten hosts in `integrations/` are written against their official docs but **were not exercised here** — check the fields against the version you run.
@@ -153,6 +155,17 @@ python tests/smoke.py
 ```
 
 Checks four things: the source contains no execution channel at all (`shell=True`, `os.system`, `eval`, `startfile`), the CLI works end to end, a real MCP stdio process answers `initialize` / `tools/list` / `tools/call`, and every `integrations/` template exists, parses, and passes the hook's own gate test. It talks to the network, so it needs GitHub reachability.
+
+`python tests/offline.py` runs the network-free half — invariants, integration templates, hook gate, diff line-mapping — which is what CI runs on every push.
+
+## Contributing
+
+This is a bilingual repo: every user-facing doc exists in English and Chinese, and a change to one is expected to update the other. See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, the test commands, and the release policy.
+
+- [SECURITY.md](SECURITY.md) — how to report a vulnerability privately, and what this project treats as in scope.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — Contributor Covenant 2.1.
+- [Wiki](https://github.com/micvchan/doubao-agent-toolkit/wiki) — the long form: threat model, rule catalogue, MCP tool notes, per-host setup.
+- [CHANGELOG.md](CHANGELOG.md) — what changed and why, version by version.
 
 ## Known limitations
 

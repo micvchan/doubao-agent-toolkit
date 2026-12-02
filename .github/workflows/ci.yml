@@ -1,0 +1,33 @@
+name: offline
+
+# 只跑不需要网络的那部分：CI 不该依赖匿名 GitHub 配额，也不该因为一次 API 限流变红。
+# The network-free half only. CI should not depend on anonymous GitHub quota.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: offline
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      # 纯标准库：没有 pip install，没有第三方依赖，装不上就说明仓库本身有问题。
+      - name: 不变量 / 接入件 / 钩子闸门 / diff 行号
+        run: python tests/offline.py

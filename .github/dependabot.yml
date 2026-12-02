@@ -1,0 +1,16 @@
+version: 2
+
+# 只跟 GitHub Actions 的版本：这个仓库的核心脚本是纯标准库，没有 pip 依赖可跟。
+# GitHub Actions only — the runtime scripts are standard library, so there is nothing on PyPI to track.
+
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+    labels:
+      - dependencies
