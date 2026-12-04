@@ -27,6 +27,21 @@ title: 安全模型
 
 **往外写**的文件——`extract` 与 `export`——会补上 Mark-of-the-Web，否则新写出来的文件在 Office 和 SmartScreen 眼里就是本地产的、可信的。这个标记是提示不是隔离：它只在 NTFS 上存在，拷到 U 盘或网络共享就没了，谁都能清掉。遇到不支持备用数据流的文件系统，工具会明说 `motw.supported: false` 然后照常解包——不能因为写不上标记就让解压失败。
 
+## 出网清单
+
+这个工具**不发遥测**：没有使用统计、没有崩溃上报、没有安装 ID、没有版本回连。它到底往哪几个主机发请求，列在这里，可以自己核对：
+
+| 主机 | 什么时候 | 发出去什么 |
+| --- | --- | --- |
+| `api.github.com` | 每次 `fetch` / `repo` / `diff` | 你问的那个路径，带你的 token |
+| `codeload.github.com`、`raw.githubusercontent.com` | 下载附件或文件时 | 文件路径，不带内容 |
+| `www.virustotal.com` | 只有加了 `--vt` 且自备 key | `sha256`，不发文件、不发文件名 |
+| `json.schemastore.org` | **从不请求** | 只作为字符串写进 SARIF 的 `$schema` |
+
+两个调用点就是全部：`ghapi.py` 与 `vt.py`。`tests/offline.py` 的第一段会检查七个脚本里没有 `shell=True`、`os.system`、`eval`、`pickle` 这类通道；要复核出网点，直接 `grep -n "urlopen" skills/github-safe-fetch/scripts/*.py`。
+
+另外说明一件容易被混起来的事：仓库页面上的 clone / 访问次数是 **GitHub 自己**的统计（聚合数，保留 14 天，只对仓库管理员可见），不是我们埋的探针，也不含 IP、账号或下载了哪个文件。别人 clone 时，维护者这一侧拿到的是数字，不是人。
+
 ## 故意不防的
 
 - **你自己决定运行的恶意程序**：隔离区的意义是让你决定，不是替你决定。

@@ -27,6 +27,21 @@ The quarantine is bounded twice, because either bound alone is a way to fill the
 
 Files written on the way *out* — `extract` and `export` — get the Mark-of-the-Web applied, since a freshly written file otherwise looks local and trusted to Office and SmartScreen. That marker is a hint, not a boundary: it needs NTFS, it does not survive a copy to a USB stick or a network share, and anybody can clear it. On a filesystem without alternate data streams the tools say so (`motw.supported: false`) and carry on; the extraction is never failed because a marker could not be written.
 
+## Egress list
+
+The tool **sends no telemetry**: no usage counts, no crash reports, no install id, no version call-home. Everything it does send is listed here, so you can check it yourself:
+
+| Host | When | What goes out |
+| --- | --- | --- |
+| `api.github.com` | every `fetch` / `repo` / `diff` | the path you asked for, with your token |
+| `codeload.github.com`, `raw.githubusercontent.com` | when downloading an asset or file | the path, no content |
+| `www.virustotal.com` | only with `--vt` and your own key | the `sha256`, never the file, never the filename |
+| `json.schemastore.org` | **never requested** | written as a string into the SARIF `$schema` field |
+
+Two call sites are the whole picture: `ghapi.py` and `vt.py`. The first check in `tests/offline.py` asserts that the seven scripts contain no `shell=True`, `os.system`, `eval` or `pickle` channel; to re-check egress, run `grep -n "urlopen" skills/github-safe-fetch/scripts/*.py`.
+
+One thing that gets mixed up with this: the clone and view counts on the repo page are **GitHub's own** numbers — aggregated, kept 14 days, visible only to repository admins. They are not a probe of ours, they carry no IP, account, or per-file detail, and when somebody clones, the maintainer side gets a number, not a person.
+
 ## What is deliberately not defended
 
 - **A malicious binary you choose to run.** The quarantine exists so you can decide; it does not stop you.
