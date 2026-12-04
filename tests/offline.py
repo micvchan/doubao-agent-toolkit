@@ -371,6 +371,48 @@ def check_sarif():
     print("[ok] sarif · 2.1.0 结构 / error|warning|note 映射 / 相对 URI / CLI --sarif 真出文件")
 
 
+EGRESS_CALLERS = {"ghapi.py", "vt.py"}
+EGRESS_CHANNELS = ("urlopen", "urlretrieve", "socket.", "http.client", "requests.")
+
+
+def check_egress():
+    """没有静默上报：出网只许发生在两个文件里，且每个主机都得写进文档。
+
+    这条不是风格问题。工具的全部卖点是「下载的东西不执行」，一旦它在后台自己
+    往外发点什么，前面所有承诺都要重新解释。所以把它钉成 CI 的一部分：新增一处
+    出网点，或新增一个没写进 docs/safety-model 的主机，构建就失败。
+    """
+    import re
+
+    scripts = ROOT / "skills" / "github-safe-fetch" / "scripts"
+    offenders = {}
+    for path in sorted(scripts.glob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        found = [channel for channel in EGRESS_CHANNELS if channel in text]
+        if found and path.name not in EGRESS_CALLERS:
+            offenders[path.name] = found
+    assert not offenders, "出网只允许在 %s，但发现：%s" % (sorted(EGRESS_CALLERS), offenders)
+
+    hosts = {}
+    every_host = set()
+    for path in sorted(scripts.glob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        found = {m.group(1).lower() for m in re.finditer(r"https?://([A-Za-z0-9.\-]+)", text)}
+        every_host |= found
+        if path.name in EGRESS_CALLERS:
+            hosts[path.name] = found
+    assert hosts and all(hosts.values()), "两个调用点里一个主机都没解析出来，测试本身失效了"
+
+    doc = (ROOT / "docs" / "safety-model.md").read_text(encoding="utf-8")
+    undocumented = sorted(h for h in every_host if h not in doc)
+    assert not undocumented, "这些主机没写进 docs/safety-model.md：%s" % undocumented
+
+    print(
+        "[ok] egress · 只有 ghapi.py / vt.py 出网 · 调用点主机 %d 个 · 脚本里出现的主机 %d 个，全部写在文档里"
+        % (len(hosts["ghapi.py"] | hosts["vt.py"]), len(every_host))
+    )
+
+
 if __name__ == "__main__":
     smoke.check_invariants()
     smoke.check_integrations()
@@ -381,4 +423,5 @@ if __name__ == "__main__":
     check_motw()
     check_correlation()
     check_sarif()
+    check_egress()
     print("offline ok")

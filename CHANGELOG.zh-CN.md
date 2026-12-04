@@ -4,6 +4,12 @@
 
 [English](CHANGELOG.md)
 
+## [Unreleased]
+
+### 新增
+
+- **`tests/offline.py` 的 `check_egress()`**：断言出网通道（`urlopen` / `socket.` / `http.client`）只出现在 `ghapi.py` 与 `vt.py`，且脚本里出现的每个主机名都写进 `docs/safety-model.md`。加一处后台上报、或加一个没登记的主机，CI 直接失败。用临时植入的 `_probe_telemetry.py` 验过它确实会红。
+
 ## [0.8.0] - 2026-12-02
 
 三件事：把同类工具摊开写清楚、把判定从「单点命中」改成「看攻击链」、让结果能交给 GitHub 的扫描页。

@@ -40,6 +40,8 @@ The tool **sends no telemetry**: no usage counts, no crash reports, no install i
 
 Two call sites are the whole picture: `ghapi.py` and `vt.py`. The first check in `tests/offline.py` asserts that the seven scripts contain no `shell=True`, `os.system`, `eval` or `pickle` channel; to re-check egress, run `grep -n "urlopen" skills/github-safe-fetch/scripts/*.py`.
 
+This table is not maintained on trust. `check_egress` in `tests/offline.py` asserts that the egress channels — `urlopen`, `socket.`, `http.client` — appear only in those two files, and that every host name appearing anywhere in the scripts appears on this page. **Add a background call, or add a host this table does not mention, and CI fails.** That is "not allowed", not "please don't".
+
 One thing that gets mixed up with this: the clone and view counts on the repo page are **GitHub's own** numbers — aggregated, kept 14 days, visible only to repository admins. They are not a probe of ours, they carry no IP, account, or per-file detail, and when somebody clones, the maintainer side gets a number, not a person.
 
 ## What is deliberately not defended

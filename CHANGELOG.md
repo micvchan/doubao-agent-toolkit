@@ -4,6 +4,12 @@ Newest first. Format follows Keep a Changelog; versions follow SemVer.
 
 [中文](CHANGELOG.zh-CN.md)
 
+## [Unreleased]
+
+### Added
+
+- **`check_egress()` in `tests/offline.py`**: asserts the egress channels (`urlopen`, `socket.`, `http.client`) appear only in `ghapi.py` and `vt.py`, and that every host name in the scripts is listed in `docs/safety-model.md`. Add a background call, or a host that page does not mention, and CI fails. Verified red by planting a temporary `_probe_telemetry.py`.
+
 ## [0.8.0] - 2026-12-02
 
 Three things: lay the neighbouring tools out honestly, judge an attack chain instead of single hits, and let the result reach GitHub's code scanning page.

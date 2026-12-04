@@ -40,6 +40,8 @@ title: 安全模型
 
 两个调用点就是全部：`ghapi.py` 与 `vt.py`。`tests/offline.py` 的第一段会检查七个脚本里没有 `shell=True`、`os.system`、`eval`、`pickle` 这类通道；要复核出网点，直接 `grep -n "urlopen" skills/github-safe-fetch/scripts/*.py`。
 
+这张表不是靠自觉维护的。`tests/offline.py` 里的 `check_egress` 会断言：`urlopen` / `socket.` / `http.client` 这些出网通道只出现在那两个文件里，而且脚本里出现的每个主机名都必须在本页出现过。**加一处后台上报，或者加一个没写进本表的主机，CI 就失败**——是「不许」，不是「请不要」。
+
 另外说明一件容易被混起来的事：仓库页面上的 clone / 访问次数是 **GitHub 自己**的统计（聚合数，保留 14 天，只对仓库管理员可见），不是我们埋的探针，也不含 IP、账号或下载了哪个文件。别人 clone 时，维护者这一侧拿到的是数字，不是人。
 
 ## 故意不防的
